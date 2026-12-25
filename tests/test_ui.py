@@ -157,34 +157,34 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
         self.app.start_tour()
         self.assertIs(self.app._active_tour, tour)
 
-        # Next moves to Step Heading and restores Open button color
+        # Next moves to Clear heading and restores Open button color
         tour.next_step()
-        self.assertEqual(tour.title_var.get(), "Step Heading")
+        self.assertEqual(tour.title_var.get(), "Clear heading")
         self.assertEqual(self.app.toolbar.open_btn.cget("bg"), orig_open_bg)
-        self.assertEqual(self.app.toolbar.heading_entry.cget("bg"), "#FFF9C4")
+        self.assertEqual(self.app.toolbar.clear_heading_check.cget("bg"), "#FFF9C4")
 
-        # Back returns to Open and restores Step Heading background
+        # Back returns to Open and restores Clear heading background
         tour.prev_step()
         self.assertEqual(tour.title_var.get(), "Open")
-        self.assertEqual(self.app.toolbar.heading_entry.cget("bg"), orig_entry_bg)
+        self.assertEqual(self.app.toolbar.clear_heading_check.cget("bg"), orig_check_bg)
 
-        # Step through remaining controls and finish cleanly
+        # Step through all controls in reading order (left-to-right, top-to-bottom)
         expected_titles = [
             "Open",
-            "Step Heading",
             "Clear heading",
+            "Quick Look",
+            "Step Heading",
             "Full Screen",
             "Crop Snap",
             "Replace Last",
             "Save .docx",
-            "Quick Look",
             "Font, Size & Color",
         ]
         seen = []
         for idx in range(len(expected_titles)):
             seen.append(tour.title_var.get())
-            if tour.title_var.get() == "Clear heading":
-                self.assertEqual(self.app.toolbar.clear_heading_check.cget("bg"), "#FFF9C4")
+            if tour.title_var.get() == "Step Heading":
+                self.assertEqual(self.app.toolbar.heading_entry.cget("bg"), "#FFF9C4")
             if idx == len(expected_titles) - 1:
                 self.assertEqual(tour.next_btn.cget("text"), "Done")
             tour.next_step()
@@ -192,6 +192,7 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
         self.assertEqual(seen, expected_titles)
         self.assertIsNone(self.app._active_tour)
         self.assertEqual(self.app.toolbar.open_btn.cget("bg"), orig_open_bg)
+        self.assertEqual(self.app.toolbar.heading_entry.cget("bg"), orig_entry_bg)
         self.assertEqual(self.app.toolbar.clear_heading_check.cget("bg"), orig_check_bg)
 
     def test_starting_capture_closes_active_tour(self):

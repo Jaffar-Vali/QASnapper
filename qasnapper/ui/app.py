@@ -91,7 +91,9 @@ class QASnapperApp:
         return True
 
     def _build_tour_steps(self) -> list[TourStep]:
+        """Return tour steps in visual reading order (left-to-right, top-to-bottom)."""
         return [
+            # Row 1: file bar
             TourStep(
                 title="Open",
                 description=(
@@ -102,15 +104,6 @@ class QASnapperApp:
                 widget=self.toolbar.open_btn,
             ),
             TourStep(
-                title="Step Heading",
-                description=(
-                    "Type the heading you want above the screenshot you are "
-                    "about to take. You can leave it blank if you only want "
-                    "the image—no auto-numbers are added."
-                ),
-                widget=self.toolbar.heading_entry,
-            ),
-            TourStep(
                 title="Clear heading",
                 description=(
                     "Controls what happens to the Step Heading box after each "
@@ -119,6 +112,25 @@ class QASnapperApp:
                     "reuse or edit part of it for the next snap."
                 ),
                 widget=self.toolbar.clear_heading_check,
+            ),
+            TourStep(
+                title="Quick Look",
+                description=(
+                    "Opens a scrollable mini preview right below the toolbar so "
+                    "you can quickly inspect your document without opening Word. "
+                    "Use the − and + buttons to resize it as needed."
+                ),
+                widget=self.toolbar.preview_btn,
+            ),
+            # Row 2: heading & capture actions
+            TourStep(
+                title="Step Heading",
+                description=(
+                    "Type the heading you want above the screenshot you are "
+                    "about to take. You can leave it blank if you only want "
+                    "the image—no auto-numbers are added."
+                ),
+                widget=self.toolbar.heading_entry,
             ),
             TourStep(
                 title="Full Screen",
@@ -157,15 +169,7 @@ class QASnapperApp:
                 ),
                 widget=self.toolbar.save_btn,
             ),
-            TourStep(
-                title="Quick Look",
-                description=(
-                    "Opens a scrollable mini preview right below the toolbar so "
-                    "you can quickly inspect your document without opening Word. "
-                    "Use the − and + buttons to resize it as needed."
-                ),
-                widget=self.toolbar.preview_btn,
-            ),
+            # Row 3: font styling
             TourStep(
                 title="Font, Size & Color",
                 description=(

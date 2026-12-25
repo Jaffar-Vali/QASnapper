@@ -1,0 +1,260 @@
+"""Main toolbar widget: file bar, heading/action row, and font styling controls."""
+
+import os
+import tkinter as tk
+from tkinter import colorchooser, ttk
+from typing import Callable, Optional
+
+from qasnapper.config import (
+    COLORS,
+    DEFAULT_FONT_COLOR,
+    DEFAULT_FONT_NAME,
+    DEFAULT_FONT_SIZE,
+    FONT_FAMILIES,
+    MAX_FILENAME_DISPLAY_LEN,
+    MAX_FONT_SIZE,
+    MIN_FONT_SIZE,
+    PRESET_COLORS,
+)
+from qasnapper.models import HeadingStyle
+
+
+def format_file_label(file_path: Optional[str], has_unsaved: bool) -> tuple[str, str]:
+    """Return display label text and foreground color for the active file indicator."""
+    suffix = " *" if has_unsaved else ""
+    if not file_path:
+        return f"File: Not saved yet{suffix}", COLORS["text_muted"]
+
+    name = os.path.basename(file_path)
+    if len(name) > MAX_FILENAME_DISPLAY_LEN:
+        name = name[: MAX_FILENAME_DISPLAY_LEN - 3] + "..."
+    color = COLORS["text_unsaved"] if has_unsaved else COLORS["text_saved"]
+    return f"File: {name}{suffix}", color
+
+
+class SnapperToolbar(tk.Frame):
+    """Compact three-row toolbar hosting file, capture, and typography controls."""
+
+    def __init__(
+        self,
+        parent: tk.Misc,
+        *,
+        on_open: Callable[[], None],
+        on_toggle_preview: Callable[[], None],
+        on_full_snap: Callable[[], None],
+        on_crop_snap: Callable[[], None],
+        on_replace_last: Callable[[], None],
+        on_save: Callable[[], None],
+    ) -> None:
+        super().__init__(parent, padx=8, pady=8)
+
+        self.font_name_var = tk.StringVar(value=DEFAULT_FONT_NAME)
+        self.font_size_var = tk.StringVar(value=str(DEFAULT_FONT_SIZE))
+        self.font_color = DEFAULT_FONT_COLOR
+        self.file_label_var = tk.StringVar(value="File: Not saved yet")
+
+        self._build_file_row(on_open=on_open, on_toggle_preview=on_toggle_preview)
+        self._build_action_row(
+            on_full_snap=on_full_snap,
+            on_crop_snap=on_crop_snap,
+            on_replace_last=on_replace_last,
+            on_save=on_save,
+        )
+        self._build_style_row()
+
+    def _build_file_row(
+        self,
+        *,
+        on_open: Callable[[], None],
+        on_toggle_preview: Callable[[], None],
+    ) -> None:
+        file_frame = tk.Frame(self)
+        file_frame.pack(fill=tk.X, pady=(0, 6))
+
+        self.file_label = tk.Label(
+            file_frame,
+            textvariable=self.file_label_var,
+            anchor="w",
+            fg=COLORS["text_muted"],
+        )
+        self.file_label.pack(side=tk.LEFT)
+
+        self.open_btn = tk.Button(
+            file_frame,
+            text="Open",
+            command=on_open,
+            bg=COLORS["btn_open"],
+            fg="white",
+        )
+        self.open_btn.pack(side=tk.LEFT, padx=(8, 0))
+
+        self.preview_btn = tk.Button(
+            file_frame,
+            text="Quick Look",
+            command=on_toggle_preview,
+            bg=COLORS["btn_preview"],
+            fg="white",
+        )
+        self.preview_btn.pack(side=tk.RIGHT)
+
+    def _build_action_row(
+        self,
+        *,
+        on_full_snap: Callable[[], None],
+        on_crop_snap: Callable[[], None],
+        on_replace_last: Callable[[], None],
+        on_save: Callable[[], None],
+    ) -> None:
+        action_frame = tk.Frame(self)
+        action_frame.pack(fill=tk.X)
+
+        tk.Label(action_frame, text="Step Heading:").pack(side=tk.LEFT)
+
+        self.heading_entry = tk.Entry(action_frame, width=32)
+        self.heading_entry.pack(side=tk.LEFT, padx=5)
+        self.heading_entry.bind("<Return>", lambda _event: on_full_snap())
+
+        self.full_btn = tk.Button(
+            action_frame,
+            text="Full Screen",
+            command=on_full_snap,
+            bg=COLORS["btn_full"],
+            fg="white",
+        )
+        self.full_btn.pack(side=tk.LEFT, padx=2)
+
+        self.crop_btn = tk.Button(
+            action_frame,
+            text="Crop Snap",
+            command=on_crop_snap,
+            bg=COLORS["btn_crop"],
+            fg="white",
+        )
+        self.crop_btn.pack(side=tk.LEFT, padx=2)
+
+        self.replace_btn = tk.Button(
+            action_frame,
+            text="Replace Last",
+            command=on_replace_last,
+            bg=COLORS["btn_replace"],
+            fg="white",
+        )
+        self.replace_btn.pack(side=tk.LEFT, padx=2)
+
+        self.save_btn = tk.Button(
+            action_frame,
+            text="Save .docx",
+            command=on_save,
+            bg=COLORS["btn_save"],
+            fg="white",
+        )
+        self.save_btn.pack(side=tk.LEFT, padx=2)
+
+    def _build_style_row(self) -> None:
+        style_frame = tk.Frame(self)
+        style_frame.pack(fill=tk.X, pady=(6, 0))
+
+        tk.Label(style_frame, text="Font:").pack(side=tk.LEFT)
+        self.font_combo = ttk.Combobox(
+            style_frame,
+            textvariable=self.font_name_var,
+            values=FONT_FAMILIES,
+            width=14,
+            state="readonly",
+        )
+        self.font_combo.pack(side=tk.LEFT, padx=(4, 8))
+
+        tk.Label(style_frame, text="Size:").pack(side=tk.LEFT)
+        self.size_spinbox = tk.Spinbox(
+            style_frame,
+            from_=MIN_FONT_SIZE,
+            to=MAX_FONT_SIZE,
+            textvariable=self.font_size_var,
+            width=4,
+        )
+        self.size_spinbox.pack(side=tk.LEFT, padx=(4, 8))
+
+        tk.Label(style_frame, text="Color:").pack(side=tk.LEFT)
+        self.color_swatch = tk.Label(
+            style_frame,
+            width=3,
+            bg=self.font_color,
+            relief=tk.SOLID,
+            borderwidth=1,
+            cursor="hand2",
+        )
+        self.color_swatch.pack(side=tk.LEFT, padx=(4, 6))
+        self.color_swatch.bind("<Button-1>", lambda _event: self.choose_color())
+
+        for hex_color in PRESET_COLORS:
+            preset_btn = tk.Button(
+                style_frame,
+                width=2,
+                bg=hex_color,
+                activebackground=hex_color,
+                relief=tk.RAISED,
+                bd=1,
+                cursor="hand2",
+                command=lambda c=hex_color: self.set_font_color(c),
+            )
+            preset_btn.pack(side=tk.LEFT, padx=1)
+
+        self.color_btn = tk.Button(
+            style_frame,
+            text="More...",
+            command=self.choose_color,
+        )
+        self.color_btn.pack(side=tk.LEFT, padx=(6, 0))
+
+    def get_heading_text(self) -> str:
+        """Return trimmed step heading input."""
+        return self.heading_entry.get().strip()
+
+    def clear_heading(self) -> None:
+        """Clear the step heading text field after appending a capture."""
+        self.heading_entry.delete(0, tk.END)
+
+    def get_heading_style(self) -> HeadingStyle:
+        """Read and validate the currently selected font, size, and color."""
+        font_name = self.font_name_var.get().strip() or DEFAULT_FONT_NAME
+        try:
+            font_size = max(
+                MIN_FONT_SIZE,
+                min(MAX_FONT_SIZE, int(self.font_size_var.get().strip())),
+            )
+        except ValueError:
+            font_size = DEFAULT_FONT_SIZE
+            self.font_size_var.set(str(font_size))
+        return HeadingStyle(
+            font_name=font_name,
+            font_size=font_size,
+            color_hex=self.font_color,
+        )
+
+    def set_font_color(self, hex_color: str) -> None:
+        """Update the selected heading color and live swatch."""
+        self.font_color = hex_color
+        self.color_swatch.config(bg=hex_color)
+
+    def choose_color(self) -> None:
+        """Open the native color picker anchored above the topmost window."""
+        _, hex_color = colorchooser.askcolor(
+            color=self.font_color,
+            title="Choose Heading Color",
+            parent=self.winfo_toplevel(),
+        )
+        if hex_color:
+            self.set_font_color(hex_color)
+
+    def update_file_status(self, file_path: Optional[str], has_unsaved: bool) -> None:
+        """Refresh the active file label text and status color."""
+        text, color = format_file_label(file_path, has_unsaved)
+        self.file_label_var.set(text)
+        self.file_label.config(fg=color)
+
+    def set_preview_active(self, is_open: bool) -> None:
+        """Sync the Quick Look toggle button label and visual state."""
+        if is_open:
+            self.preview_btn.config(text="Hide Look", relief=tk.SUNKEN)
+        else:
+            self.preview_btn.config(text="Quick Look", relief=tk.RAISED)

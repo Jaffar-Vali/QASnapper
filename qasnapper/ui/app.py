@@ -55,7 +55,7 @@ class QASnapperApp:
             on_replace_last=self.replace_last_snap,
             on_save=self.save_doc,
             on_add_text=self.add_text,
-            on_mode_change=self.close_tour,
+            on_mode_change=self._handle_toolbar_mode_change,
         )
         self.toolbar.pack(fill=tk.X)
 
@@ -327,6 +327,12 @@ class QASnapperApp:
         """Close the guided tour if it is currently open."""
         if self._active_tour is not None and self._active_tour.is_open:
             self._active_tour.close()
+
+    def _handle_toolbar_mode_change(self) -> None:
+        """Close any open tour and auto-hide Quick Look when entering compact mode."""
+        self.close_tour()
+        if self.toolbar.compact_level > 0 and self.quick_look.is_open:
+            self.toggle_preview()
 
     def toggle_preview(self) -> None:
         """Toggle the attached Quick Look preview panel."""

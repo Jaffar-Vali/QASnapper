@@ -474,6 +474,16 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
         self.assertEqual(t.opacity_value_var.get(), "100%")
         self.assertAlmostEqual(float(self.root.attributes("-alpha")), 1.0, places=2)
 
+    def test_entering_compact_mode_auto_hides_quick_look(self):
+        self.app.toggle_preview()
+        self.assertTrue(self.app.quick_look.is_open)
+        self.assertEqual(self.app.toolbar.preview_btn.cget("text"), "Hide Look")
+
+        self.app.toolbar.step_compact()
+        self.assertEqual(self.app.toolbar.compact_level, 1)
+        self.assertFalse(self.app.quick_look.is_open)
+        self.assertEqual(self.app.toolbar.preview_btn.cget("text"), "Quick Look")
+
     def test_deleted_active_file_warns_on_close_and_supports_save_as(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "deleted_later.docx")
@@ -665,6 +675,16 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
         t.set_opacity_percent(150)
         self.assertEqual(t.opacity_value_var.get(), "100%")
         self.assertAlmostEqual(float(self.root.attributes("-alpha")), 1.0, places=2)
+
+    def test_entering_compact_mode_auto_hides_quick_look(self):
+        self.app.toggle_preview()
+        self.assertTrue(self.app.quick_look.is_open)
+        self.assertEqual(self.app.toolbar.preview_btn.cget("text"), "Hide Look")
+
+        self.app.toolbar.step_compact()
+        self.assertEqual(self.app.toolbar.compact_level, 1)
+        self.assertFalse(self.app.quick_look.is_open)
+        self.assertEqual(self.app.toolbar.preview_btn.cget("text"), "Quick Look")
 
 
 if __name__ == "__main__":

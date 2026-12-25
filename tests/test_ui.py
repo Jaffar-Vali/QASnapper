@@ -151,7 +151,7 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
         self.assertIsNotNone(tour)
         self.assertTrue(tour.is_open)
         self.assertEqual(tour.title_var.get(), "New")
-        self.assertEqual(tour.step_var.get(), "Step 1 of 12")
+        self.assertEqual(tour.step_var.get(), "Step 1 of 14")
         self.assertEqual(self.app.toolbar.new_btn.cget("bg"), "#FFD54F")
 
         # Calling start_tour again reuses the open tour instead of duplicating it
@@ -182,7 +182,9 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
             "Crop Snap",
             "Replace Last",
             "Save .docx",
+            "Compact / Expand (− / +)",
             "Font, Size & Color",
+            "Opacity",
         ]
         seen = []
         for idx in range(len(expected_titles)):
@@ -408,6 +410,70 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
             ["UC-20: Forgot Add Edited"],
         )
 
+    def test_progressive_compact_modes_hide_and_restore_controls(self):
+        t = self.app.toolbar
+        self.assertEqual(t.compact_level, 0)
+        self.assertEqual(t.expand_btn.cget("state"), "disabled")
+        self.assertEqual(t.compact_btn.cget("state"), "normal")
+
+        # Level 1 (Focus): Use Case + Step Heading + Full/Crop/Save; File/Replace/Pin/Style hidden
+        t.step_compact()
+        self.assertEqual(t.compact_level, 1)
+        self.assertFalse(bool(t.file_frame.winfo_manager()))
+        self.assertTrue(bool(t.text_frame.winfo_manager()))
+        self.assertFalse(bool(t.pin_style_btn.winfo_manager()))
+        self.assertTrue(bool(t.heading_entry.winfo_manager()))
+        self.assertTrue(bool(t.save_btn.winfo_manager()))
+        self.assertFalse(bool(t.replace_btn.winfo_manager()))
+        self.assertFalse(bool(t.style_frame.winfo_manager()))
+
+        # Level 2 (Snap + Heading + Save): Step Heading + Full/Crop/Save
+        t.step_compact()
+        self.assertEqual(t.compact_level, 2)
+        self.assertFalse(bool(t.text_frame.winfo_manager()))
+        self.assertTrue(bool(t.heading_entry.winfo_manager()))
+        self.assertTrue(bool(t.save_btn.winfo_manager()))
+        self.assertTrue(bool(t.full_btn.winfo_manager()))
+        self.assertTrue(bool(t.crop_btn.winfo_manager()))
+
+        # Level 3 (Mini): Full Screen + Crop Snap + Expand/Compact only
+        t.step_compact()
+        self.assertEqual(t.compact_level, 3)
+        self.assertFalse(bool(t.heading_entry.winfo_manager()))
+        self.assertFalse(bool(t.save_btn.winfo_manager()))
+        self.assertTrue(bool(t.full_btn.winfo_manager()))
+        self.assertTrue(bool(t.crop_btn.winfo_manager()))
+        self.assertEqual(t.compact_btn.cget("state"), "disabled")
+        self.assertEqual(t.expand_btn.cget("state"), "normal")
+
+        # Expand back all the way to Level 0 (Full)
+        t.step_expand()
+        t.step_expand()
+        t.step_expand()
+        self.assertEqual(t.compact_level, 0)
+        self.assertTrue(bool(t.file_frame.winfo_manager()))
+        self.assertTrue(bool(t.text_frame.winfo_manager()))
+        self.assertTrue(bool(t.pin_style_btn.winfo_manager()))
+        self.assertTrue(bool(t.replace_btn.winfo_manager()))
+        self.assertTrue(bool(t.style_frame.winfo_manager()))
+
+    def test_opacity_slider_updates_window_alpha_and_clamps_range(self):
+        t = self.app.toolbar
+        self.assertEqual(t.opacity_value_var.get(), "100%")
+
+        t.set_opacity_percent(55)
+        self.assertEqual(t.opacity_value_var.get(), "55%")
+        self.assertAlmostEqual(float(self.root.attributes("-alpha")), 0.55, places=2)
+
+        # Clamps below minimum (35%) and above maximum (100%)
+        t.set_opacity_percent(10)
+        self.assertEqual(t.opacity_value_var.get(), "35%")
+        self.assertAlmostEqual(float(self.root.attributes("-alpha")), 0.35, places=2)
+
+        t.set_opacity_percent(150)
+        self.assertEqual(t.opacity_value_var.get(), "100%")
+        self.assertAlmostEqual(float(self.root.attributes("-alpha")), 1.0, places=2)
+
     def test_deleted_active_file_warns_on_close_and_supports_save_as(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "deleted_later.docx")
@@ -535,6 +601,70 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
             [p.text for p in self.app.doc_service.doc.paragraphs],
             ["UC-20: Forgot Add Edited"],
         )
+
+    def test_progressive_compact_modes_hide_and_restore_controls(self):
+        t = self.app.toolbar
+        self.assertEqual(t.compact_level, 0)
+        self.assertEqual(t.expand_btn.cget("state"), "disabled")
+        self.assertEqual(t.compact_btn.cget("state"), "normal")
+
+        # Level 1 (Focus): Use Case + Step Heading + Full/Crop/Save; File/Replace/Pin/Style hidden
+        t.step_compact()
+        self.assertEqual(t.compact_level, 1)
+        self.assertFalse(bool(t.file_frame.winfo_manager()))
+        self.assertTrue(bool(t.text_frame.winfo_manager()))
+        self.assertFalse(bool(t.pin_style_btn.winfo_manager()))
+        self.assertTrue(bool(t.heading_entry.winfo_manager()))
+        self.assertTrue(bool(t.save_btn.winfo_manager()))
+        self.assertFalse(bool(t.replace_btn.winfo_manager()))
+        self.assertFalse(bool(t.style_frame.winfo_manager()))
+
+        # Level 2 (Snap + Heading + Save): Step Heading + Full/Crop/Save
+        t.step_compact()
+        self.assertEqual(t.compact_level, 2)
+        self.assertFalse(bool(t.text_frame.winfo_manager()))
+        self.assertTrue(bool(t.heading_entry.winfo_manager()))
+        self.assertTrue(bool(t.save_btn.winfo_manager()))
+        self.assertTrue(bool(t.full_btn.winfo_manager()))
+        self.assertTrue(bool(t.crop_btn.winfo_manager()))
+
+        # Level 3 (Mini): Full Screen + Crop Snap + Expand/Compact only
+        t.step_compact()
+        self.assertEqual(t.compact_level, 3)
+        self.assertFalse(bool(t.heading_entry.winfo_manager()))
+        self.assertFalse(bool(t.save_btn.winfo_manager()))
+        self.assertTrue(bool(t.full_btn.winfo_manager()))
+        self.assertTrue(bool(t.crop_btn.winfo_manager()))
+        self.assertEqual(t.compact_btn.cget("state"), "disabled")
+        self.assertEqual(t.expand_btn.cget("state"), "normal")
+
+        # Expand back all the way to Level 0 (Full)
+        t.step_expand()
+        t.step_expand()
+        t.step_expand()
+        self.assertEqual(t.compact_level, 0)
+        self.assertTrue(bool(t.file_frame.winfo_manager()))
+        self.assertTrue(bool(t.text_frame.winfo_manager()))
+        self.assertTrue(bool(t.pin_style_btn.winfo_manager()))
+        self.assertTrue(bool(t.replace_btn.winfo_manager()))
+        self.assertTrue(bool(t.style_frame.winfo_manager()))
+
+    def test_opacity_slider_updates_window_alpha_and_clamps_range(self):
+        t = self.app.toolbar
+        self.assertEqual(t.opacity_value_var.get(), "100%")
+
+        t.set_opacity_percent(55)
+        self.assertEqual(t.opacity_value_var.get(), "55%")
+        self.assertAlmostEqual(float(self.root.attributes("-alpha")), 0.55, places=2)
+
+        # Clamps below minimum (35%) and above maximum (100%)
+        t.set_opacity_percent(10)
+        self.assertEqual(t.opacity_value_var.get(), "35%")
+        self.assertAlmostEqual(float(self.root.attributes("-alpha")), 0.35, places=2)
+
+        t.set_opacity_percent(150)
+        self.assertEqual(t.opacity_value_var.get(), "100%")
+        self.assertAlmostEqual(float(self.root.attributes("-alpha")), 1.0, places=2)
 
 
 if __name__ == "__main__":

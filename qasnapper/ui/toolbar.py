@@ -10,10 +10,13 @@ from qasnapper.config import (
     DEFAULT_FONT_COLOR,
     DEFAULT_FONT_NAME,
     DEFAULT_FONT_SIZE,
+    DEFAULT_OPACITY_PERCENT,
     FONT_FAMILIES,
     MAX_FILENAME_DISPLAY_LEN,
     MAX_FONT_SIZE,
+    MAX_OPACITY_PERCENT,
     MIN_FONT_SIZE,
+    MIN_OPACITY_PERCENT,
     PRESET_COLORS,
 )
 from qasnapper.models import HeadingStyle
@@ -124,6 +127,7 @@ class SnapperToolbar(tk.Frame):
         on_replace_last: Callable[[], None],
         on_save: Callable[[], None],
         on_add_text: Optional[Callable[[], None]] = None,
+        on_mode_change: Optional[Callable[[], None]] = None,
     ) -> None:
         super().__init__(parent, padx=8, pady=8)
 
@@ -139,6 +143,8 @@ class SnapperToolbar(tk.Frame):
         self.note_text_var = tk.StringVar(value="")
         self._use_case_dirty = False
         self.note_text_var.trace_add("write", self._on_note_text_changed)
+        self.compact_level = 0
+        self._on_mode_change = on_mode_change
 
         self._build_file_row(
             on_new=on_new or (lambda: None),
@@ -163,7 +169,8 @@ class SnapperToolbar(tk.Frame):
         on_help: Callable[[], None],
         on_toggle_preview: Callable[[], None],
     ) -> None:
-        file_frame = tk.Frame(self)
+        self.file_frame = tk.Frame(self)
+        file_frame = self.file_frame
         file_frame.pack(fill=tk.X, pady=(0, 6))
 
         # Pack right-side controls first so they stay fixed regardless of filename length
@@ -231,10 +238,12 @@ class SnapperToolbar(tk.Frame):
         on_replace_last: Callable[[], None],
         on_save: Callable[[], None],
     ) -> None:
-        action_frame = tk.Frame(self)
+        self.action_frame = tk.Frame(self)
+        action_frame = self.action_frame
         action_frame.pack(fill=tk.X, pady=(6, 0))
 
-        tk.Label(action_frame, text="Step Heading:").pack(side=tk.LEFT)
+        self.heading_label = tk.Label(action_frame, text="Step Heading:")
+        self.heading_label.pack(side=tk.LEFT)
 
         self.heading_entry = tk.Entry(action_frame, width=32)
         self.heading_entry.pack(side=tk.LEFT, padx=5)
@@ -276,8 +285,29 @@ class SnapperToolbar(tk.Frame):
         )
         self.save_btn.pack(side=tk.LEFT, padx=2)
 
+        self.mode_frame = tk.Frame(action_frame)
+        self.mode_frame.pack(side=tk.RIGHT, padx=(6, 0))
+
+        self.expand_btn = tk.Button(
+            self.mode_frame,
+            text="+",
+            width=2,
+            command=self.step_expand,
+            state=tk.DISABLED,
+        )
+        self.expand_btn.pack(side=tk.RIGHT, padx=(2, 0))
+
+        self.compact_btn = tk.Button(
+            self.mode_frame,
+            text="−",
+            width=2,
+            command=self.step_compact,
+        )
+        self.compact_btn.pack(side=tk.RIGHT)
+
     def _build_text_row(self, *, on_add_text: Callable[[], None]) -> None:
-        text_frame = tk.Frame(self)
+        self.text_frame = tk.Frame(self)
+        text_frame = self.text_frame
         text_frame.pack(fill=tk.X)
 
         tk.Label(text_frame, text="Use Case:").pack(side=tk.LEFT)
@@ -379,6 +409,44 @@ class SnapperToolbar(tk.Frame):
             command=self.choose_color,
         )
         self.color_btn.pack(side=tk.LEFT, padx=(6, 0))
+
+        self.opacity_frame = tk.Frame(style_frame)
+        self.opacity_frame.pack(side=tk.RIGHT, padx=(10, 0))
+
+        tk.Label(self.opacity_frame, text="Opacity:").pack(side=tk.LEFT)
+        self.opacity_value_var = tk.StringVar(value=f"{DEFAULT_OPACITY_PERCENT}%")
+        self.opacity_scale = tk.Scale(
+            self.opacity_frame,
+            from_=MIN_OPACITY_PERCENT,
+            to=MAX_OPACITY_PERCENT,
+            orient=tk.HORIZONTAL,
+            showvalue=False,
+            length=75,
+            command=self._on_opacity_changed,
+        )
+        self.opacity_scale.set(DEFAULT_OPACITY_PERCENT)
+        self.opacity_scale.pack(side=tk.LEFT, padx=(4, 2))
+
+        tk.Label(
+            self.opacity_frame,
+            textvariable=self.opacity_value_var,
+            width=4,
+            anchor="e",
+        ).pack(side=tk.LEFT)
+
+    def _on_opacity_changed(self, value: str) -> None:
+        self.set_opacity_percent(int(float(value)))
+
+    def set_opacity_percent(self, percent: int) -> None:
+        """Adjust floating window opacity between MIN_OPACITY_PERCENT and 100%."""
+        clamped = max(MIN_OPACITY_PERCENT, min(MAX_OPACITY_PERCENT, int(percent)))
+        self.opacity_value_var.set(f"{clamped}%")
+        if int(self.opacity_scale.get()) != clamped:
+            self.opacity_scale.set(clamped)
+        try:
+            self.winfo_toplevel().attributes("-alpha", clamped / 100.0)
+        except tk.TclError:
+            pass
 
     def should_clear_heading(self) -> bool:
         """Return True when the heading field should clear after each capture."""
@@ -497,3 +565,63 @@ class SnapperToolbar(tk.Frame):
             self.preview_btn.config(text="Hide Look", relief=tk.SUNKEN)
         else:
             self.preview_btn.config(text="Quick Look", relief=tk.RAISED)
+
+    def step_compact(self) -> None:
+        """Move one step toward the minimal toolbar layout."""
+        self.set_compact_level(self.compact_level + 1)
+
+    def step_expand(self) -> None:
+        """Restore one step of hidden toolbar controls."""
+        self.set_compact_level(self.compact_level - 1)
+
+    def set_compact_level(self, level: int) -> None:
+        """Switch toolbar between progressive levels: 0=Full, 1=Focus, 2=Snap+Heading, 3=Mini."""
+        clamped = max(0, min(3, level))
+        self.compact_level = clamped
+        if self._on_mode_change is not None:
+            self._on_mode_change()
+
+        for frame in (self.file_frame, self.text_frame, self.action_frame, self.style_frame):
+            frame.pack_forget()
+
+        if clamped == 0:
+            self.file_frame.pack(fill=tk.X, pady=(0, 6))
+        if clamped <= 1:
+            self.text_frame.pack(fill=tk.X)
+            self.pinned_style_frame.pack_forget()
+            self.pin_style_btn.pack_forget()
+            if clamped == 0:
+                if self.pinned_use_case_style is not None:
+                    self.pinned_style_frame.pack(side=tk.LEFT)
+                self.pin_style_btn.pack(side=tk.LEFT, padx=(2, 0))
+
+        self.action_frame.pack(
+            fill=tk.X,
+            pady=(6, 0) if clamped <= 1 else (0, 0),
+        )
+        for widget in (
+            self.heading_label,
+            self.heading_entry,
+            self.full_btn,
+            self.crop_btn,
+            self.replace_btn,
+            self.save_btn,
+        ):
+            widget.pack_forget()
+
+        if clamped <= 2:
+            self.heading_label.pack(side=tk.LEFT)
+            self.heading_entry.pack(side=tk.LEFT, padx=5)
+        self.full_btn.pack(side=tk.LEFT, padx=2)
+        self.crop_btn.pack(side=tk.LEFT, padx=2)
+        if clamped == 0:
+            self.replace_btn.pack(side=tk.LEFT, padx=2)
+        if clamped <= 2:
+            self.save_btn.pack(side=tk.LEFT, padx=2)
+
+        if clamped == 0:
+            self.style_frame.pack(fill=tk.X, pady=(6, 0))
+
+        self.compact_btn.config(state=tk.NORMAL if clamped < 3 else tk.DISABLED)
+        self.expand_btn.config(state=tk.NORMAL if clamped > 0 else tk.DISABLED)
+        self.winfo_toplevel().geometry("")

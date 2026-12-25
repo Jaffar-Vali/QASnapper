@@ -55,6 +55,7 @@ class QASnapperApp:
             on_replace_last=self.replace_last_snap,
             on_save=self.save_doc,
             on_add_text=self.add_text,
+            on_mode_change=self.close_tour,
         )
         self.toolbar.pack(fill=tk.X)
 
@@ -276,7 +277,17 @@ class QASnapperApp:
                 ),
                 widget=self.toolbar.save_btn,
             ),
-            # Row 4: font styling
+            TourStep(
+                title="Compact / Expand (− / +)",
+                description=(
+                    "Shrink the toolbar down to only the controls you need for "
+                    "the current session: Focus (Use Case + Step + Save), "
+                    "Snap + Heading + Save, or Mini (Full Screen + Crop only). "
+                    "Click + anytime to expand back to full size."
+                ),
+                widget=self.toolbar.mode_frame,
+            ),
+            # Row 4: font styling & opacity
             TourStep(
                 title="Font, Size & Color",
                 description=(
@@ -285,6 +296,15 @@ class QASnapperApp:
                     "to that heading."
                 ),
                 widget=self.toolbar.style_frame,
+            ),
+            TourStep(
+                title="Opacity",
+                description=(
+                    "Adjust window transparency (35%–100%) so you can see the "
+                    "webpage or app behind QASnapper while keeping all controls "
+                    "visible. Screenshots are always captured at full clarity."
+                ),
+                widget=self.toolbar.opacity_frame,
             ),
         ]
 

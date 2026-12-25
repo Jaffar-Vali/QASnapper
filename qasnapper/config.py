@@ -41,6 +41,11 @@ PRESET_COLORS = (
 # File label display
 MAX_FILENAME_DISPLAY_LEN = 58
 
+# Window opacity bounds (Full mode slider)
+MIN_OPACITY_PERCENT = 35
+MAX_OPACITY_PERCENT = 100
+DEFAULT_OPACITY_PERCENT = 100
+
 # Quick Look preview sizing
 PREVIEW_DEFAULT_MIN_WIDTH = 460
 PREVIEW_MIN_HEIGHT = 160

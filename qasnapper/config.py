@@ -62,6 +62,7 @@ COLORS = {
     "btn_crop": "#FF9800",
     "btn_replace": "#7B1FA2",
     "btn_save": "#2196F3",
+    "btn_add": "#00838F",
     "text_muted": "#555555",
     "text_saved": "#1B5E20",
     "text_unsaved": "#C62828",

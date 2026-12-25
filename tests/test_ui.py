@@ -151,7 +151,7 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
         self.assertIsNotNone(tour)
         self.assertTrue(tour.is_open)
         self.assertEqual(tour.title_var.get(), "New")
-        self.assertEqual(tour.step_var.get(), "Step 1 of 10")
+        self.assertEqual(tour.step_var.get(), "Step 1 of 11")
         self.assertEqual(self.app.toolbar.new_btn.cget("bg"), "#FFD54F")
 
         # Calling start_tour again reuses the open tour instead of duplicating it
@@ -175,6 +175,7 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
             "Open",
             "Clear heading",
             "Quick Look",
+            "Use Case (Add)",
             "Step Heading",
             "Full Screen",
             "Crop Snap",
@@ -256,6 +257,79 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
                 self.app.new_doc()
             self.assertFalse(self.app.doc_service.has_images())
             self.assertFalse(self.app.doc_service.has_unsaved)
+
+    def test_add_text_appends_to_doc_auto_saves_and_refreshes_preview(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "text_only.docx")
+            with patch("qasnapper.ui.app.filedialog.asksaveasfilename", return_value=path), \
+                 patch("qasnapper.ui.app.messagebox.showinfo"):
+                self.app.save_doc()
+
+            self.app.toggle_preview()
+
+            # Blank input does nothing
+            self.app.toolbar.text_entry.insert(0, "   ")
+            self.app.add_text()
+            self.assertEqual(len(self.app.doc_service.doc.paragraphs), 0)
+
+            # Non-empty text with Clear heading checked (default): adds, clears, auto-saves
+            self.app.toolbar.text_entry.insert(0, "UC-01: Login Flow")
+            self.app.add_text()
+            self.assertEqual(self.app.toolbar.text_entry.get(), "")
+            self.assertFalse(self.app.doc_service.has_unsaved)
+            self.assertEqual(self.app.quick_look.info_var.get(), "Quick Look (0 images)")
+
+            # With Clear heading unchecked: keeps Use Case text for reuse/editing
+            self.app.toolbar.clear_heading_var.set(False)
+            self.app.toolbar.text_entry.insert(0, "UC-02: Checkout")
+            self.app.add_text()
+            self.assertEqual(self.app.toolbar.text_entry.get(), "UC-02: Checkout")
+
+            reloaded = Document(path)
+            self.assertEqual(
+                [p.text for p in reloaded.paragraphs],
+                ["UC-01: Login Flow", "UC-02: Checkout"],
+            )
+            self.assertEqual(len(reloaded.inline_shapes), 0)
+
+    def test_on_close_blocks_exit_when_cancelled_and_saves_when_confirmed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "close_guard.docx")
+            self.app._append_capture(Image.new("RGB", (40, 40), "blue"), "Before Close")
+            self.assertTrue(self.app.doc_service.has_unsaved)
+
+            # Cancel keeps window open and preserves unsaved work
+            with patch("qasnapper.ui.app.messagebox.askyesnocancel", return_value=None), \
+                 patch.object(self.root, "destroy") as mock_destroy:
+                self.app.on_close()
+                mock_destroy.assert_not_called()
+            self.assertTrue(self.app.doc_service.has_unsaved)
+
+            # Yes saves first, then destroys window
+            with patch("qasnapper.ui.app.messagebox.askyesnocancel", return_value=True), \
+                 patch("qasnapper.ui.app.filedialog.asksaveasfilename", return_value=path), \
+                 patch("qasnapper.ui.app.messagebox.showinfo"), \
+                 patch.object(self.root, "destroy") as mock_destroy:
+                self.app.on_close()
+                mock_destroy.assert_called_once()
+            self.assertTrue(os.path.exists(path))
+            self.assertFalse(self.app.doc_service.has_unsaved)
+
+    def test_external_modification_offers_save_as_instead_of_overwriting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            orig_path = os.path.join(tmp, "orig.docx")
+            copy_path = os.path.join(tmp, "copy.docx")
+            with patch("qasnapper.ui.app.filedialog.asksaveasfilename", return_value=orig_path), \
+                 patch("qasnapper.ui.app.messagebox.showinfo"):
+                self.app.save_doc()
+
+            with patch.object(self.app.doc_service, "has_external_modification", return_value=True), \
+                 patch("qasnapper.ui.app.messagebox.askyesno", return_value=False), \
+                 patch("qasnapper.ui.app.filedialog.asksaveasfilename", return_value=copy_path):
+                self.app._append_capture(Image.new("RGB", (40, 40), "red"), "Safe Copy")
+
+            self.assertEqual(self.app.doc_service.current_file, copy_path)
+            self.assertTrue(os.path.exists(copy_path))
 
 
 if __name__ == "__main__":

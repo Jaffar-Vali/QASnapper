@@ -1,6 +1,8 @@
 """Business logic for creating, opening, saving, and editing QA evidence .docx files."""
 
 import io
+import os
+import tempfile
 from typing import Any, Optional
 
 from docx import Document
@@ -33,21 +35,53 @@ class EvidenceDocumentService:
         self.doc: DocxDocument = doc if doc is not None else Document()
         self.current_file: Optional[str] = None
         self.has_unsaved: bool = False
+        self._last_mtime_ns: Optional[int] = None
+
+    @staticmethod
+    def _read_mtime_ns(file_path: str) -> Optional[int]:
+        try:
+            return os.stat(file_path).st_mtime_ns
+        except OSError:
+            return None
+
+    def has_external_modification(self) -> bool:
+        """Return True if the active file on disk changed since we opened/saved it."""
+        if not self.current_file or self._last_mtime_ns is None:
+            return False
+        current_mtime = self._read_mtime_ns(self.current_file)
+        return current_mtime is not None and current_mtime != self._last_mtime_ns
 
     def save(self, file_path: Optional[str] = None) -> str:
-        """Save the active document to `file_path` (or `current_file`) and mark clean."""
+        """Atomically save the active document to `file_path` (or `current_file`)."""
         target = file_path or self.current_file
         if not target:
             raise ValueError("No target file path specified for saving.")
 
+        target_dir = os.path.dirname(os.path.abspath(target)) or "."
+        tmp_path: Optional[str] = None
         try:
-            self.doc.save(target)
+            fd, tmp_path = tempfile.mkstemp(
+                prefix=".qasnapper_",
+                suffix=".docx",
+                dir=target_dir,
+            )
+            os.close(fd)
+            self.doc.save(tmp_path)
+            os.replace(tmp_path, target)
+            tmp_path = None
         except OSError:
             self.has_unsaved = True
             raise
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
 
         self.current_file = target
         self.has_unsaved = False
+        self._last_mtime_ns = self._read_mtime_ns(target)
         return target
 
     def new_document(self) -> None:
@@ -55,6 +89,7 @@ class EvidenceDocumentService:
         self.doc = Document()
         self.current_file = None
         self.has_unsaved = False
+        self._last_mtime_ns = None
 
     def open(self, file_path: str) -> None:
         """Load an existing `.docx` file and make it the active target document."""
@@ -62,6 +97,7 @@ class EvidenceDocumentService:
         self.doc = loaded_doc
         self.current_file = file_path
         self.has_unsaved = False
+        self._last_mtime_ns = self._read_mtime_ns(file_path)
 
     def find_last_image_location(self) -> tuple[Optional[Run], Optional[Any]]:
         """Return the `(run, w:drawing element)` for the last embedded picture."""
@@ -95,6 +131,22 @@ class EvidenceDocumentService:
         self.doc.add_picture(stream, width=Inches(width_inches))
         self.doc.add_paragraph("")
         self.has_unsaved = True
+
+    def append_text(
+        self,
+        text: str,
+        style: Optional[HeadingStyle] = None,
+    ) -> bool:
+        """Append a standalone main heading (Heading 1) without a screenshot."""
+        cleaned = text.strip()
+        if not cleaned:
+            return False
+
+        heading = self.doc.add_heading("", level=1)
+        run = heading.add_run(cleaned)
+        apply_heading_style(run, style or HeadingStyle())
+        self.has_unsaved = True
+        return True
 
     def replace_last_image(self, image: Image.Image) -> bool:
         """Replace the last embedded image in place, preserving surrounding text."""

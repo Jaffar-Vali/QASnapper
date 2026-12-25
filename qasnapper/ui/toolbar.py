@@ -123,6 +123,7 @@ class SnapperToolbar(tk.Frame):
         on_crop_snap: Callable[[], None],
         on_replace_last: Callable[[], None],
         on_save: Callable[[], None],
+        on_add_text: Optional[Callable[[], None]] = None,
     ) -> None:
         super().__init__(parent, padx=8, pady=8)
 
@@ -140,6 +141,7 @@ class SnapperToolbar(tk.Frame):
             on_help=on_help or (lambda: None),
             on_toggle_preview=on_toggle_preview,
         )
+        self._build_text_row(on_add_text=on_add_text or (lambda: None))
         self._build_action_row(
             on_full_snap=on_full_snap,
             on_crop_snap=on_crop_snap,
@@ -225,7 +227,7 @@ class SnapperToolbar(tk.Frame):
         on_save: Callable[[], None],
     ) -> None:
         action_frame = tk.Frame(self)
-        action_frame.pack(fill=tk.X)
+        action_frame.pack(fill=tk.X, pady=(6, 0))
 
         tk.Label(action_frame, text="Step Heading:").pack(side=tk.LEFT)
 
@@ -268,6 +270,26 @@ class SnapperToolbar(tk.Frame):
             fg="white",
         )
         self.save_btn.pack(side=tk.LEFT, padx=2)
+
+    def _build_text_row(self, *, on_add_text: Callable[[], None]) -> None:
+        text_frame = tk.Frame(self)
+        text_frame.pack(fill=tk.X)
+
+        tk.Label(text_frame, text="Use Case:").pack(side=tk.LEFT)
+
+        self.text_entry = tk.Entry(text_frame)
+        self.text_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=5)
+        self.text_entry.bind("<Return>", lambda _event: on_add_text())
+
+        self.add_text_btn = tk.Button(
+            text_frame,
+            text="Add",
+            command=on_add_text,
+            bg=COLORS["btn_add"],
+            fg="white",
+            width=8,
+        )
+        self.add_text_btn.pack(side=tk.LEFT, padx=2)
 
     def _build_style_row(self) -> None:
         self.style_frame = tk.Frame(self)
@@ -337,6 +359,14 @@ class SnapperToolbar(tk.Frame):
     def clear_heading(self) -> None:
         """Clear the step heading text field after appending a capture."""
         self.heading_entry.delete(0, tk.END)
+
+    def get_note_text(self) -> str:
+        """Return trimmed standalone note/text input."""
+        return self.text_entry.get().strip()
+
+    def clear_note_text(self) -> None:
+        """Clear the standalone note/text field after adding it to the document."""
+        self.text_entry.delete(0, tk.END)
 
     def get_heading_style(self) -> HeadingStyle:
         """Read and validate the currently selected font, size, and color."""

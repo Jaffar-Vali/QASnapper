@@ -113,6 +113,44 @@ class DocumentServiceTest(unittest.TestCase):
         self.assertEqual(len(images), 1)
         self.assertEqual(images[0].image.size, (300, 150))
 
+    def test_append_text_adds_styled_paragraph_without_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "notes.docx")
+            service = EvidenceDocumentService()
+            self.assertFalse(service.append_text("   "))
+            self.assertFalse(service.has_unsaved)
+
+            style = HeadingStyle(font_name="Arial", font_size=11, color_hex="#1B5E20")
+            self.assertTrue(service.append_text("Verified API returned 200 OK", style))
+            self.assertTrue(service.has_unsaved)
+            service.save(path)
+
+            reloaded = Document(path)
+            self.assertEqual(len(reloaded.inline_shapes), 0)
+            self.assertEqual(len(reloaded.paragraphs), 1)
+            p = reloaded.paragraphs[0]
+            self.assertEqual(p.style.name, "Heading 1")
+            run = p.runs[0]
+            self.assertEqual(run.text, "Verified API returned 200 OK")
+            self.assertEqual(run.font.name, "Arial")
+            self.assertEqual(run.font.size, Pt(11))
+            self.assertEqual(run.font.color.rgb, RGBColor(0x1B, 0x5E, 0x20))
+
+    def test_detects_external_file_modification_and_keeps_original_on_failed_save(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "shared.docx")
+            service = EvidenceDocumentService()
+            service.append_capture(Image.new("RGB", (50, 50), "red"), "Original")
+            service.save(path)
+            self.assertFalse(service.has_external_modification())
+
+            # Simulate another program editing the file on disk
+            external = Document(path)
+            external.add_paragraph("Edited in Word")
+            external.save(path)
+            os.utime(path, ns=(service._last_mtime_ns + 5_000_000_000, service._last_mtime_ns + 5_000_000_000))
+            self.assertTrue(service.has_external_modification())
+
 
 if __name__ == "__main__":
     unittest.main()

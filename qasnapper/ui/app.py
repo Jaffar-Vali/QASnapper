@@ -41,6 +41,7 @@ class QASnapperApp:
 
         self.doc_service = doc_service or EvidenceDocumentService()
         self._active_tour: Optional[GuidedTour] = None
+        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
         self.toolbar = SnapperToolbar(
             root,
@@ -52,6 +53,7 @@ class QASnapperApp:
             on_crop_snap=self.snap_crop,
             on_replace_last=self.replace_last_snap,
             on_save=self.save_doc,
+            on_add_text=self.add_text,
         )
         self.toolbar.pack(fill=tk.X)
 
@@ -75,6 +77,28 @@ class QASnapperApp:
             self._sync_file_status()
 
     def _save_to_path(self, file_path: str, show_dialog: bool = True) -> bool:
+        if (
+            file_path == self.doc_service.current_file
+            and self.doc_service.has_external_modification()
+        ):
+            overwrite = messagebox.askyesno(
+                "File Changed Outside QASnapper",
+                f"The file was modified by another program (for example, Word):\n"
+                f"{file_path}\n\n"
+                f"Overwrite it with QASnapper's version?\n"
+                f"Choose 'No' to keep both by saving as a new file.",
+            )
+            if not overwrite:
+                alt_path = filedialog.asksaveasfilename(
+                    defaultextension=".docx",
+                    filetypes=DOCX_FILETYPES,
+                    initialfile=DEFAULT_DOC_FILENAME,
+                )
+                if not alt_path:
+                    self._sync_file_status()
+                    return False
+                file_path = alt_path
+
         try:
             saved_path = self.doc_service.save(file_path)
         except OSError as exc:
@@ -116,10 +140,10 @@ class QASnapperApp:
             TourStep(
                 title="Clear heading",
                 description=(
-                    "Controls what happens to the Step Heading box after each "
-                    "screenshot. When checked (default), the heading clears "
-                    "automatically. Uncheck it to keep the text so you can "
-                    "reuse or edit part of it for the next snap."
+                    "Controls what happens to the Use Case and Step Heading "
+                    "boxes after you add or snap. When checked (default), "
+                    "they clear automatically. Uncheck it to keep the text so "
+                    "you can reuse or edit part of it."
                 ),
                 widget=self.toolbar.clear_heading_check,
             ),
@@ -132,7 +156,18 @@ class QASnapperApp:
                 ),
                 widget=self.toolbar.preview_btn,
             ),
-            # Row 2: heading & capture actions
+            # Row 2: use case / main heading
+            TourStep(
+                title="Use Case (Add)",
+                description=(
+                    "Enter the main heading or test case / use case title and "
+                    "click Add (or press Enter) to insert it directly into the "
+                    "document without taking a screenshot, using the selected "
+                    "Font, Size, and Color."
+                ),
+                widget=self.toolbar.text_entry,
+            ),
+            # Row 3: step heading & capture actions
             TourStep(
                 title="Step Heading",
                 description=(
@@ -179,7 +214,7 @@ class QASnapperApp:
                 ),
                 widget=self.toolbar.save_btn,
             ),
-            # Row 3: font styling
+            # Row 4: font styling
             TourStep(
                 title="Font, Size & Color",
                 description=(
@@ -272,6 +307,18 @@ class QASnapperApp:
         if cropped_img is not None:
             self._append_capture(cropped_img, heading_text, style)
 
+    def add_text(self) -> None:
+        """Append standalone text from the Use Case field without a screenshot."""
+        text = self.toolbar.get_note_text()
+        if not text:
+            return
+        style = self.toolbar.get_heading_style()
+        self.doc_service.append_text(text, style)
+        if self.toolbar.should_clear_heading():
+            self.toolbar.clear_note_text()
+        self._persist_if_active()
+        self.quick_look.refresh(scroll_to_bottom=True)
+
     def _append_capture(
         self,
         image: Image.Image,
@@ -332,13 +379,13 @@ class QASnapperApp:
         return False
 
     def _confirm_unsaved_changes(self, action_text: str) -> bool:
-        """Prompt to save unsaved captures; return False if the user cancels."""
+        """Prompt to save unsaved changes; return False if the user cancels."""
         if not self.doc_service.has_unsaved:
             return True
 
         choice = messagebox.askyesnocancel(
             "Unsaved Changes",
-            f"You have unsaved screenshots.\n\n"
+            f"You have unsaved changes.\n\n"
             f"Save the current document before {action_text}?",
         )
         if choice is None:
@@ -346,6 +393,13 @@ class QASnapperApp:
         if choice and not self.save_doc():
             return False
         return True
+
+    def on_close(self) -> None:
+        """Protect unsaved work before closing the application window."""
+        if not self._confirm_unsaved_changes("closing"):
+            return
+        self.close_tour()
+        self.root.destroy()
 
     def new_doc(self) -> None:
         """Start a fresh blank document (prompting if unsaved changes exist)."""

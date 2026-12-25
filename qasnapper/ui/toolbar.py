@@ -134,6 +134,11 @@ class SnapperToolbar(tk.Frame):
         self.file_label_var = tk.StringVar(value="File: Not saved yet")
         self._current_file_path: Optional[str] = None
         self._current_has_unsaved = False
+        self.pinned_use_case_style: Optional[HeadingStyle] = None
+        self.pinned_style_var = tk.StringVar(value="")
+        self.note_text_var = tk.StringVar(value="")
+        self._use_case_dirty = False
+        self.note_text_var.trace_add("write", self._on_note_text_changed)
 
         self._build_file_row(
             on_new=on_new or (lambda: None),
@@ -277,7 +282,7 @@ class SnapperToolbar(tk.Frame):
 
         tk.Label(text_frame, text="Use Case:").pack(side=tk.LEFT)
 
-        self.text_entry = tk.Entry(text_frame)
+        self.text_entry = tk.Entry(text_frame, textvariable=self.note_text_var)
         self.text_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=5)
         self.text_entry.bind("<Return>", lambda _event: on_add_text())
 
@@ -290,6 +295,33 @@ class SnapperToolbar(tk.Frame):
             width=8,
         )
         self.add_text_btn.pack(side=tk.LEFT, padx=2)
+
+        self.pinned_style_frame = tk.Frame(text_frame)
+        self.pinned_color_swatch = tk.Label(
+            self.pinned_style_frame,
+            width=2,
+            bg=self.font_color,
+            relief=tk.SOLID,
+            borderwidth=1,
+        )
+        self.pinned_color_swatch.pack(side=tk.LEFT, padx=(4, 4))
+        self.pinned_style_label = tk.Label(
+            self.pinned_style_frame,
+            textvariable=self.pinned_style_var,
+            fg=COLORS["text_muted"],
+            font=("Segoe UI", 8),
+        )
+        self.pinned_style_label.pack(side=tk.LEFT, padx=(0, 4))
+
+        self.pin_style_btn = tk.Button(
+            text_frame,
+            text="Pin Style",
+            command=self.toggle_pin_use_case_style,
+            bg=COLORS["btn_pin"],
+            fg="white",
+            width=8,
+        )
+        self.pin_style_btn.pack(side=tk.LEFT, padx=(2, 0))
 
     def _build_style_row(self) -> None:
         self.style_frame = tk.Frame(self)
@@ -360,6 +392,17 @@ class SnapperToolbar(tk.Frame):
         """Clear the step heading text field after appending a capture."""
         self.heading_entry.delete(0, tk.END)
 
+    def _on_note_text_changed(self, *_args: object) -> None:
+        self._use_case_dirty = bool(self.note_text_var.get().strip())
+
+    def has_unadded_use_case(self) -> bool:
+        """Return True if Use Case text was entered/edited and not yet added or dismissed."""
+        return self._use_case_dirty and bool(self.get_note_text())
+
+    def mark_use_case_handled(self) -> None:
+        """Mark the current Use Case text as added or intentionally skipped."""
+        self._use_case_dirty = False
+
     def get_note_text(self) -> str:
         """Return trimmed standalone note/text input."""
         return self.text_entry.get().strip()
@@ -367,6 +410,28 @@ class SnapperToolbar(tk.Frame):
     def clear_note_text(self) -> None:
         """Clear the standalone note/text field after adding it to the document."""
         self.text_entry.delete(0, tk.END)
+        self._use_case_dirty = False
+
+    def toggle_pin_use_case_style(self) -> None:
+        """Pin the current Font/Size/Color for Use Case, or reset back to live style."""
+        if self.pinned_use_case_style is None:
+            style = self.get_heading_style()
+            self.pinned_use_case_style = style
+            self.pinned_color_swatch.config(bg=style.color_hex)
+            self.pinned_style_var.set(f"{style.font_name} {style.font_size}pt")
+            self.pinned_style_frame.pack(side=tk.LEFT, before=self.pin_style_btn)
+            self.pin_style_btn.config(text="Reset", bg=COLORS["btn_reset"])
+        else:
+            self.pinned_use_case_style = None
+            self.pinned_style_var.set("")
+            self.pinned_style_frame.pack_forget()
+            self.pin_style_btn.config(text="Pin Style", bg=COLORS["btn_pin"])
+
+    def get_use_case_style(self) -> HeadingStyle:
+        """Return the pinned Use Case style if set, otherwise the live font style."""
+        if self.pinned_use_case_style is not None:
+            return self.pinned_use_case_style
+        return self.get_heading_style()
 
     def get_heading_style(self) -> HeadingStyle:
         """Read and validate the currently selected font, size, and color."""

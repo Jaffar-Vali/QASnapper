@@ -151,7 +151,7 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
         self.assertIsNotNone(tour)
         self.assertTrue(tour.is_open)
         self.assertEqual(tour.title_var.get(), "New")
-        self.assertEqual(tour.step_var.get(), "Step 1 of 11")
+        self.assertEqual(tour.step_var.get(), "Step 1 of 12")
         self.assertEqual(self.app.toolbar.new_btn.cget("bg"), "#FFD54F")
 
         # Calling start_tour again reuses the open tour instead of duplicating it
@@ -176,6 +176,7 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
             "Clear heading",
             "Quick Look",
             "Use Case (Add)",
+            "Pin Style (Use Case)",
             "Step Heading",
             "Full Screen",
             "Crop Snap",
@@ -331,6 +332,82 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
             self.assertEqual(self.app.doc_service.current_file, copy_path)
             self.assertTrue(os.path.exists(copy_path))
 
+    def test_pin_use_case_style_locks_style_and_resets_cleanly(self):
+        from docx.shared import Pt, RGBColor
+
+        # Pin Arial 18pt Red for Use Case
+        self.app.toolbar.font_name_var.set("Arial")
+        self.app.toolbar.font_size_var.set("18")
+        self.app.toolbar.set_font_color("#C62828")
+        self.app.toolbar.toggle_pin_use_case_style()
+
+        self.assertEqual(self.app.toolbar.pin_style_btn.cget("text"), "Reset")
+        self.assertEqual(self.app.toolbar.pinned_style_var.get(), "Arial 18pt")
+        self.assertEqual(self.app.toolbar.pinned_color_swatch.cget("bg"), "#C62828")
+
+        # Change live font controls for Step Headings
+        self.app.toolbar.font_name_var.set("Georgia")
+        self.app.toolbar.font_size_var.set("11")
+        self.app.toolbar.set_font_color("#2E7D32")
+
+        self.app.toolbar.text_entry.insert(0, "UC-10: Pinned Style")
+        self.app.add_text()
+        self.app._append_capture(Image.new("RGB", (40, 40), "blue"), "Step 1")
+
+        # Reset pin -> next Use Case follows live Georgia 11pt Green
+        self.app.toolbar.toggle_pin_use_case_style()
+        self.assertEqual(self.app.toolbar.pin_style_btn.cget("text"), "Pin Style")
+        self.assertIsNone(self.app.toolbar.pinned_use_case_style)
+        self.assertEqual(self.app.toolbar.pinned_style_var.get(), "")
+
+        self.app.toolbar.text_entry.insert(0, "UC-11: Live Style")
+        self.app.add_text()
+
+        paragraphs = self.app.doc_service.doc.paragraphs
+        uc_pinned = paragraphs[0].runs[0]
+        step_run = paragraphs[1].runs[0]
+        uc_live = paragraphs[4].runs[0]
+
+        self.assertEqual((uc_pinned.font.name, uc_pinned.font.size, uc_pinned.font.color.rgb), ("Arial", Pt(18), RGBColor(0xC6, 0x28, 0x28)))
+        self.assertEqual((step_run.font.name, step_run.font.size, step_run.font.color.rgb), ("Georgia", Pt(11), RGBColor(0x2E, 0x7D, 0x32)))
+        self.assertEqual((uc_live.font.name, uc_live.font.size, uc_live.font.color.rgb), ("Georgia", Pt(11), RGBColor(0x2E, 0x7D, 0x32)))
+
+    def test_unadded_use_case_prompts_once_per_edit_before_screenshot(self):
+        self.app.toolbar.text_entry.insert(0, "UC-20: Forgot Add")
+        self.assertTrue(self.app.toolbar.has_unadded_use_case())
+
+        # Cancel aborts screenshot and keeps dirty state
+        with patch("qasnapper.ui.app.messagebox.askyesnocancel", return_value=None), \
+             patch.object(self.root, "withdraw") as mock_withdraw:
+            self.app.snap_full()
+            mock_withdraw.assert_not_called()
+        self.assertTrue(self.app.toolbar.has_unadded_use_case())
+
+        # No skips adding, proceeds with screenshot, and suppresses repeat prompts
+        with patch("qasnapper.ui.app.messagebox.askyesnocancel", return_value=False) as mock_ask, \
+             patch.object(self.root, "withdraw"), \
+             patch.object(self.root, "after"):
+            self.app.snap_full()
+            self.app.snap_crop()
+        mock_ask.assert_called_once()
+        self.assertFalse(self.app.toolbar.has_unadded_use_case())
+        self.assertEqual(len(self.app.doc_service.doc.paragraphs), 0)
+
+        # Editing Use Case again re-arms prompt; Yes adds it (and clears if checked)
+        self.app.toolbar.text_entry.insert(tk.END, " Edited")
+        self.assertTrue(self.app.toolbar.has_unadded_use_case())
+        with patch("qasnapper.ui.app.messagebox.askyesnocancel", return_value=True) as mock_ask, \
+             patch.object(self.root, "withdraw") as mock_withdraw, \
+             patch.object(self.root, "after"):
+            self.app.snap_crop()
+        mock_ask.assert_called_once()
+        mock_withdraw.assert_called_once()
+        self.assertEqual(self.app.toolbar.text_entry.get(), "")
+        self.assertEqual(
+            [p.text for p in self.app.doc_service.doc.paragraphs],
+            ["UC-20: Forgot Add Edited"],
+        )
+
     def test_deleted_active_file_warns_on_close_and_supports_save_as(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "deleted_later.docx")
@@ -382,6 +459,82 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
 
             self.assertEqual(self.app.doc_service.current_file, copy_path)
             self.assertTrue(os.path.exists(copy_path))
+
+    def test_pin_use_case_style_locks_style_and_resets_cleanly(self):
+        from docx.shared import Pt, RGBColor
+
+        # Pin Arial 18pt Red for Use Case
+        self.app.toolbar.font_name_var.set("Arial")
+        self.app.toolbar.font_size_var.set("18")
+        self.app.toolbar.set_font_color("#C62828")
+        self.app.toolbar.toggle_pin_use_case_style()
+
+        self.assertEqual(self.app.toolbar.pin_style_btn.cget("text"), "Reset")
+        self.assertEqual(self.app.toolbar.pinned_style_var.get(), "Arial 18pt")
+        self.assertEqual(self.app.toolbar.pinned_color_swatch.cget("bg"), "#C62828")
+
+        # Change live font controls for Step Headings
+        self.app.toolbar.font_name_var.set("Georgia")
+        self.app.toolbar.font_size_var.set("11")
+        self.app.toolbar.set_font_color("#2E7D32")
+
+        self.app.toolbar.text_entry.insert(0, "UC-10: Pinned Style")
+        self.app.add_text()
+        self.app._append_capture(Image.new("RGB", (40, 40), "blue"), "Step 1")
+
+        # Reset pin -> next Use Case follows live Georgia 11pt Green
+        self.app.toolbar.toggle_pin_use_case_style()
+        self.assertEqual(self.app.toolbar.pin_style_btn.cget("text"), "Pin Style")
+        self.assertIsNone(self.app.toolbar.pinned_use_case_style)
+        self.assertEqual(self.app.toolbar.pinned_style_var.get(), "")
+
+        self.app.toolbar.text_entry.insert(0, "UC-11: Live Style")
+        self.app.add_text()
+
+        paragraphs = self.app.doc_service.doc.paragraphs
+        uc_pinned = paragraphs[0].runs[0]
+        step_run = paragraphs[1].runs[0]
+        uc_live = paragraphs[4].runs[0]
+
+        self.assertEqual((uc_pinned.font.name, uc_pinned.font.size, uc_pinned.font.color.rgb), ("Arial", Pt(18), RGBColor(0xC6, 0x28, 0x28)))
+        self.assertEqual((step_run.font.name, step_run.font.size, step_run.font.color.rgb), ("Georgia", Pt(11), RGBColor(0x2E, 0x7D, 0x32)))
+        self.assertEqual((uc_live.font.name, uc_live.font.size, uc_live.font.color.rgb), ("Georgia", Pt(11), RGBColor(0x2E, 0x7D, 0x32)))
+
+    def test_unadded_use_case_prompts_once_per_edit_before_screenshot(self):
+        self.app.toolbar.text_entry.insert(0, "UC-20: Forgot Add")
+        self.assertTrue(self.app.toolbar.has_unadded_use_case())
+
+        # Cancel aborts screenshot and keeps dirty state
+        with patch("qasnapper.ui.app.messagebox.askyesnocancel", return_value=None), \
+             patch.object(self.root, "withdraw") as mock_withdraw:
+            self.app.snap_full()
+            mock_withdraw.assert_not_called()
+        self.assertTrue(self.app.toolbar.has_unadded_use_case())
+
+        # No skips adding, proceeds with screenshot, and suppresses repeat prompts
+        with patch("qasnapper.ui.app.messagebox.askyesnocancel", return_value=False) as mock_ask, \
+             patch.object(self.root, "withdraw"), \
+             patch.object(self.root, "after"):
+            self.app.snap_full()
+            self.app.snap_crop()
+        mock_ask.assert_called_once()
+        self.assertFalse(self.app.toolbar.has_unadded_use_case())
+        self.assertEqual(len(self.app.doc_service.doc.paragraphs), 0)
+
+        # Editing Use Case again re-arms prompt; Yes adds it (and clears if checked)
+        self.app.toolbar.text_entry.insert(tk.END, " Edited")
+        self.assertTrue(self.app.toolbar.has_unadded_use_case())
+        with patch("qasnapper.ui.app.messagebox.askyesnocancel", return_value=True) as mock_ask, \
+             patch.object(self.root, "withdraw") as mock_withdraw, \
+             patch.object(self.root, "after"):
+            self.app.snap_crop()
+        mock_ask.assert_called_once()
+        mock_withdraw.assert_called_once()
+        self.assertEqual(self.app.toolbar.text_entry.get(), "")
+        self.assertEqual(
+            [p.text for p in self.app.doc_service.doc.paragraphs],
+            ["UC-20: Forgot Add Edited"],
+        )
 
 
 if __name__ == "__main__":

@@ -63,6 +63,8 @@ COLORS = {
     "btn_replace": "#7B1FA2",
     "btn_save": "#2196F3",
     "btn_add": "#00838F",
+    "btn_pin": "#546E7A",
+    "btn_reset": "#D84315",
     "text_muted": "#555555",
     "text_saved": "#1B5E20",
     "text_unsaved": "#C62828",

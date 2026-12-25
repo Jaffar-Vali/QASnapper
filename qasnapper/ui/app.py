@@ -215,9 +215,19 @@ class QASnapperApp:
                     "Enter the main heading or test case / use case title and "
                     "click Add (or press Enter) to insert it directly into the "
                     "document without taking a screenshot, using the selected "
-                    "Font, Size, and Color."
+                    "Font, Size, and Color (or your pinned style)."
                 ),
                 widget=self.toolbar.text_entry,
+            ),
+            TourStep(
+                title="Pin Style (Use Case)",
+                description=(
+                    "Click Pin Style to lock the current Font, Size, and Color "
+                    "for Use Case headings so you can change the bottom style "
+                    "for Step Headings without affecting Use Case. Click Reset "
+                    "anytime to follow the live controls again."
+                ),
+                widget=self.toolbar.pin_style_btn,
             ),
             # Row 3: step heading & capture actions
             TourStep(
@@ -303,9 +313,31 @@ class QASnapperApp:
         is_open = self.quick_look.toggle()
         self.toolbar.set_preview_active(is_open)
 
+    def _confirm_pending_use_case(self) -> bool:
+        """Ask once per edited Use Case if user starts a screenshot without clicking Add."""
+        if not self.toolbar.has_unadded_use_case():
+            return True
+
+        use_case_text = self.toolbar.get_note_text()
+        choice = messagebox.askyesnocancel(
+            "Unadded Use Case",
+            f"You entered a Use Case that hasn't been added yet:\n"
+            f'"{use_case_text}"\n\n'
+            f"Add it to the document before taking this screenshot?",
+        )
+        if choice is None:
+            return False
+        if choice:
+            self.add_text()
+        else:
+            self.toolbar.mark_use_case_handled()
+        return True
+
     def snap_full(self) -> None:
         """Hide the toolbar, grab the full screen, and append to the document."""
         self.close_tour()
+        if not self._confirm_pending_use_case():
+            return
         heading_text = self.toolbar.get_heading_text()
         style = self.toolbar.get_heading_style()
         self.root.withdraw()
@@ -333,6 +365,8 @@ class QASnapperApp:
     def snap_crop(self) -> None:
         """Hide the toolbar and open the fullscreen crop overlay."""
         self.close_tour()
+        if not self._confirm_pending_use_case():
+            return
         heading_text = self.toolbar.get_heading_text()
         style = self.toolbar.get_heading_style()
         self.root.withdraw()
@@ -364,8 +398,9 @@ class QASnapperApp:
         text = self.toolbar.get_note_text()
         if not text:
             return
-        style = self.toolbar.get_heading_style()
+        style = self.toolbar.get_use_case_style()
         self.doc_service.append_text(text, style)
+        self.toolbar.mark_use_case_handled()
         if self.toolbar.should_clear_heading():
             self.toolbar.clear_note_text()
         self._persist_if_active()

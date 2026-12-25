@@ -40,6 +40,7 @@ class SnapperToolbar(tk.Frame):
         parent: tk.Misc,
         *,
         on_open: Callable[[], None],
+        on_help: Optional[Callable[[], None]] = None,
         on_toggle_preview: Callable[[], None],
         on_full_snap: Callable[[], None],
         on_crop_snap: Callable[[], None],
@@ -51,9 +52,14 @@ class SnapperToolbar(tk.Frame):
         self.font_name_var = tk.StringVar(value=DEFAULT_FONT_NAME)
         self.font_size_var = tk.StringVar(value=str(DEFAULT_FONT_SIZE))
         self.font_color = DEFAULT_FONT_COLOR
+        self.clear_heading_var = tk.BooleanVar(value=True)
         self.file_label_var = tk.StringVar(value="File: Not saved yet")
 
-        self._build_file_row(on_open=on_open, on_toggle_preview=on_toggle_preview)
+        self._build_file_row(
+            on_open=on_open,
+            on_help=on_help or (lambda: None),
+            on_toggle_preview=on_toggle_preview,
+        )
         self._build_action_row(
             on_full_snap=on_full_snap,
             on_crop_snap=on_crop_snap,
@@ -66,6 +72,7 @@ class SnapperToolbar(tk.Frame):
         self,
         *,
         on_open: Callable[[], None],
+        on_help: Callable[[], None],
         on_toggle_preview: Callable[[], None],
     ) -> None:
         file_frame = tk.Frame(self)
@@ -88,6 +95,17 @@ class SnapperToolbar(tk.Frame):
         )
         self.open_btn.pack(side=tk.LEFT, padx=(8, 0))
 
+        self.help_btn = tk.Button(
+            file_frame,
+            text="?",
+            width=3,
+            command=on_help,
+            bg=COLORS["btn_help"],
+            fg="white",
+            cursor="hand2",
+        )
+        self.help_btn.pack(side=tk.LEFT, padx=(4, 0))
+
         self.preview_btn = tk.Button(
             file_frame,
             text="Quick Look",
@@ -96,6 +114,13 @@ class SnapperToolbar(tk.Frame):
             fg="white",
         )
         self.preview_btn.pack(side=tk.RIGHT)
+
+        self.clear_heading_check = tk.Checkbutton(
+            file_frame,
+            text="Clear heading",
+            variable=self.clear_heading_var,
+        )
+        self.clear_heading_check.pack(side=tk.RIGHT, padx=(8, 8))
 
     def _build_action_row(
         self,
@@ -151,8 +176,9 @@ class SnapperToolbar(tk.Frame):
         self.save_btn.pack(side=tk.LEFT, padx=2)
 
     def _build_style_row(self) -> None:
-        style_frame = tk.Frame(self)
-        style_frame.pack(fill=tk.X, pady=(6, 0))
+        self.style_frame = tk.Frame(self)
+        self.style_frame.pack(fill=tk.X, pady=(6, 0))
+        style_frame = self.style_frame
 
         tk.Label(style_frame, text="Font:").pack(side=tk.LEFT)
         self.font_combo = ttk.Combobox(
@@ -205,6 +231,10 @@ class SnapperToolbar(tk.Frame):
             command=self.choose_color,
         )
         self.color_btn.pack(side=tk.LEFT, padx=(6, 0))
+
+    def should_clear_heading(self) -> bool:
+        """Return True when the heading field should clear after each capture."""
+        return bool(self.clear_heading_var.get())
 
     def get_heading_text(self) -> str:
         """Return trimmed step heading input."""

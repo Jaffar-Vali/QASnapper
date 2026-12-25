@@ -140,6 +140,87 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
 
         mock_warn.assert_called_once()
 
+    def test_guided_tour_walks_all_steps_and_restores_styles(self):
+        orig_open_bg = self.app.toolbar.open_btn.cget("bg")
+        orig_entry_bg = self.app.toolbar.heading_entry.cget("bg")
+        orig_check_bg = self.app.toolbar.clear_heading_check.cget("bg")
+
+        self.app.start_tour()
+        tour = self.app._active_tour
+        self.assertIsNotNone(tour)
+        self.assertTrue(tour.is_open)
+        self.assertEqual(tour.title_var.get(), "Open")
+        self.assertEqual(tour.step_var.get(), "Step 1 of 9")
+        self.assertEqual(self.app.toolbar.open_btn.cget("bg"), "#FFD54F")
+
+        # Calling start_tour again reuses the open tour instead of duplicating it
+        self.app.start_tour()
+        self.assertIs(self.app._active_tour, tour)
+
+        # Next moves to Step Heading and restores Open button color
+        tour.next_step()
+        self.assertEqual(tour.title_var.get(), "Step Heading")
+        self.assertEqual(self.app.toolbar.open_btn.cget("bg"), orig_open_bg)
+        self.assertEqual(self.app.toolbar.heading_entry.cget("bg"), "#FFF9C4")
+
+        # Back returns to Open and restores Step Heading background
+        tour.prev_step()
+        self.assertEqual(tour.title_var.get(), "Open")
+        self.assertEqual(self.app.toolbar.heading_entry.cget("bg"), orig_entry_bg)
+
+        # Step through remaining controls and finish cleanly
+        expected_titles = [
+            "Open",
+            "Step Heading",
+            "Clear heading",
+            "Full Screen",
+            "Crop Snap",
+            "Replace Last",
+            "Save .docx",
+            "Quick Look",
+            "Font, Size & Color",
+        ]
+        seen = []
+        for idx in range(len(expected_titles)):
+            seen.append(tour.title_var.get())
+            if tour.title_var.get() == "Clear heading":
+                self.assertEqual(self.app.toolbar.clear_heading_check.cget("bg"), "#FFF9C4")
+            if idx == len(expected_titles) - 1:
+                self.assertEqual(tour.next_btn.cget("text"), "Done")
+            tour.next_step()
+
+        self.assertEqual(seen, expected_titles)
+        self.assertIsNone(self.app._active_tour)
+        self.assertEqual(self.app.toolbar.open_btn.cget("bg"), orig_open_bg)
+        self.assertEqual(self.app.toolbar.clear_heading_check.cget("bg"), orig_check_bg)
+
+    def test_starting_capture_closes_active_tour(self):
+        self.app.start_tour()
+        self.assertIsNotNone(self.app._active_tour)
+        with patch.object(self.root, "withdraw"), patch.object(self.root, "after"):
+            self.app.snap_full()
+        self.assertIsNone(self.app._active_tour)
+
+    def test_clear_heading_checkbox_controls_clearing_after_capture(self):
+        img = Image.new("RGB", (60, 40), "blue")
+
+        # Default is checked: heading clears after capture
+        self.assertTrue(self.app.toolbar.should_clear_heading())
+        self.app.toolbar.heading_entry.insert(0, "TC01 - Login")
+        self.app._append_capture(img, self.app.toolbar.get_heading_text())
+        self.assertEqual(self.app.toolbar.heading_entry.get(), "")
+
+        # Unchecked: heading stays so user can reuse/edit part of it
+        self.app.toolbar.clear_heading_var.set(False)
+        self.app.toolbar.heading_entry.insert(0, "TC02 - Checkout Step 1")
+        self.app._append_capture(img, self.app.toolbar.get_heading_text())
+        self.assertEqual(self.app.toolbar.heading_entry.get(), "TC02 - Checkout Step 1")
+
+        # Re-checked: heading clears again on the next capture
+        self.app.toolbar.clear_heading_var.set(True)
+        self.app._append_capture(img, self.app.toolbar.get_heading_text())
+        self.assertEqual(self.app.toolbar.heading_entry.get(), "")
+
 
 if __name__ == "__main__":
     unittest.main()

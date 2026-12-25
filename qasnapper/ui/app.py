@@ -23,6 +23,7 @@ from qasnapper.platform_utils import (
 )
 from qasnapper.ui.quick_look import QuickLookPanel
 from qasnapper.ui.toolbar import SnapperToolbar
+from qasnapper.ui.tour import GuidedTour, TourStep
 
 
 class QASnapperApp:
@@ -39,10 +40,12 @@ class QASnapperApp:
         self.root.resizable(False, False)
 
         self.doc_service = doc_service or EvidenceDocumentService()
+        self._active_tour: Optional[GuidedTour] = None
 
         self.toolbar = SnapperToolbar(
             root,
             on_open=self.open_doc,
+            on_help=self.start_tour,
             on_toggle_preview=self.toggle_preview,
             on_full_snap=self.snap_full,
             on_crop_snap=self.snap_crop,
@@ -87,6 +90,113 @@ class QASnapperApp:
             messagebox.showinfo("Saved", f"Evidence saved to:\n{saved_path}")
         return True
 
+    def _build_tour_steps(self) -> list[TourStep]:
+        return [
+            TourStep(
+                title="Open",
+                description=(
+                    "Open an existing .docx file to continue editing it. "
+                    "Going forward, every screenshot you take will be added "
+                    "directly into that file."
+                ),
+                widget=self.toolbar.open_btn,
+            ),
+            TourStep(
+                title="Step Heading",
+                description=(
+                    "Type the heading you want above the screenshot you are "
+                    "about to take. You can leave it blank if you only want "
+                    "the image—no auto-numbers are added."
+                ),
+                widget=self.toolbar.heading_entry,
+            ),
+            TourStep(
+                title="Clear heading",
+                description=(
+                    "Controls what happens to the Step Heading box after each "
+                    "screenshot. When checked (default), the heading clears "
+                    "automatically. Uncheck it to keep the text so you can "
+                    "reuse or edit part of it for the next snap."
+                ),
+                widget=self.toolbar.clear_heading_check,
+            ),
+            TourStep(
+                title="Full Screen",
+                description=(
+                    "Captures your entire screen, saves it into the .docx file, "
+                    "and adds the heading you typed above. You can also press "
+                    "Enter in the heading box as a shortcut."
+                ),
+                widget=self.toolbar.full_btn,
+            ),
+            TourStep(
+                title="Crop Snap",
+                description=(
+                    "Works just like Full Screen, except it freezes the screen "
+                    "and lets you drag to crop any region (or the whole screen). "
+                    "Press Esc to cancel."
+                ),
+                widget=self.toolbar.crop_btn,
+            ),
+            TourStep(
+                title="Replace Last",
+                description=(
+                    "Accidentally took the wrong screenshot? Replace Last lets "
+                    "you re-crop and overwrite only the last captured image.\n\n"
+                    "Note: To edit something in the middle or clear everything, "
+                    "open the .docx file and edit it manually in Word."
+                ),
+                widget=self.toolbar.replace_btn,
+            ),
+            TourStep(
+                title="Save .docx",
+                description=(
+                    "Saves your document. For a new file, it asks for a file "
+                    "name and destination (even if empty). If you already saved "
+                    "or opened a file, it updates that existing .docx directly."
+                ),
+                widget=self.toolbar.save_btn,
+            ),
+            TourStep(
+                title="Quick Look",
+                description=(
+                    "Opens a scrollable mini preview right below the toolbar so "
+                    "you can quickly inspect your document without opening Word. "
+                    "Use the − and + buttons to resize it as needed."
+                ),
+                widget=self.toolbar.preview_btn,
+            ),
+            TourStep(
+                title="Font, Size & Color",
+                description=(
+                    "Choose the font family, size, and color for your heading. "
+                    "Each time you snap, the currently selected style is applied "
+                    "to that heading."
+                ),
+                widget=self.toolbar.style_frame,
+            ),
+        ]
+
+    def start_tour(self) -> None:
+        """Launch the step-by-step guided tour (or focus it if already open)."""
+        if self._active_tour is not None and self._active_tour.is_open:
+            self._active_tour.focus()
+            return
+
+        self._active_tour = GuidedTour(
+            self.root,
+            self._build_tour_steps(),
+            on_close=self._clear_active_tour,
+        )
+
+    def _clear_active_tour(self) -> None:
+        self._active_tour = None
+
+    def close_tour(self) -> None:
+        """Close the guided tour if it is currently open."""
+        if self._active_tour is not None and self._active_tour.is_open:
+            self._active_tour.close()
+
     def toggle_preview(self) -> None:
         """Toggle the attached Quick Look preview panel."""
         is_open = self.quick_look.toggle()
@@ -94,6 +204,7 @@ class QASnapperApp:
 
     def snap_full(self) -> None:
         """Hide the toolbar, grab the full screen, and append to the document."""
+        self.close_tour()
         heading_text = self.toolbar.get_heading_text()
         style = self.toolbar.get_heading_style()
         self.root.withdraw()
@@ -120,6 +231,7 @@ class QASnapperApp:
 
     def snap_crop(self) -> None:
         """Hide the toolbar and open the fullscreen crop overlay."""
+        self.close_tour()
         heading_text = self.toolbar.get_heading_text()
         style = self.toolbar.get_heading_style()
         self.root.withdraw()
@@ -154,12 +266,14 @@ class QASnapperApp:
     ) -> None:
         active_style = style or self.toolbar.get_heading_style()
         self.doc_service.append_capture(image, heading_text, active_style)
-        self.toolbar.clear_heading()
+        if self.toolbar.should_clear_heading():
+            self.toolbar.clear_heading()
         self._persist_if_active()
         self.quick_look.refresh(scroll_to_bottom=True)
 
     def replace_last_snap(self) -> None:
         """Open the crop overlay to replace only the last image in the document."""
+        self.close_tour()
         if not self.doc_service.has_images():
             messagebox.showinfo(
                 "No Image",

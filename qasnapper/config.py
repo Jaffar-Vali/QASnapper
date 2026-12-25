@@ -55,6 +55,7 @@ PREVIEW_SCROLL_UNITS = 3
 # Theme colors
 COLORS = {
     "btn_open": "#607D8B",
+    "btn_help": "#455A64",
     "btn_preview": "#00897B",
     "btn_full": "#4CAF50",
     "btn_crop": "#FF9800",
@@ -71,4 +72,13 @@ COLORS = {
     "preview_empty_text": "#78909C",
     "page_bg": "#FFFFFF",
     "crop_outline": "#FF3B30",
+    "tour_bg": "#FFFFFF",
+    "tour_border": "#1565C0",
+    "tour_title": "#0D47A1",
+    "tour_text": "#263238",
+    "tour_step_text": "#546E7A",
+    "tour_highlight_btn": "#FFD54F",
+    "tour_highlight_btn_fg": "#111111",
+    "tour_highlight_field": "#FFF9C4",
+    "tour_btn_next": "#1976D2",
 }

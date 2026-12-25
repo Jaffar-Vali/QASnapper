@@ -1,5 +1,6 @@
 """Top-level application controller wiring UI widgets, capture, and .docx service."""
 
+import os
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from typing import Optional
@@ -76,11 +77,58 @@ class QASnapperApp:
         else:
             self._sync_file_status()
 
-    def _save_to_path(self, file_path: str, show_dialog: bool = True) -> bool:
-        if (
-            file_path == self.doc_service.current_file
-            and self.doc_service.has_external_modification()
-        ):
+    def _prompt_save_as(self) -> Optional[str]:
+        """Open a Save As dialog and return the chosen path, or None if cancelled."""
+        return filedialog.asksaveasfilename(
+            defaultextension=".docx",
+            filetypes=DOCX_FILETYPES,
+            initialfile=DEFAULT_DOC_FILENAME,
+        ) or None
+
+    def _resolve_target_path_conflicts(self, file_path: str) -> Optional[str]:
+        """Check for missing/deleted or externally modified active files before saving."""
+        if file_path != self.doc_service.current_file:
+            return file_path
+
+        if self.doc_service.is_active_file_missing():
+            parent_dir = os.path.dirname(os.path.abspath(file_path)) or "."
+            if not os.path.isdir(parent_dir):
+                save_elsewhere = messagebox.askyesno(
+                    "Folder Missing",
+                    f"The folder for this file no longer exists:\n{file_path}\n\n"
+                    f"Choose a new location to save your document?",
+                )
+                if not save_elsewhere:
+                    self.doc_service.has_unsaved = True
+                    self._sync_file_status()
+                    return None
+                alt_path = self._prompt_save_as()
+                if not alt_path:
+                    self.doc_service.has_unsaved = True
+                    self._sync_file_status()
+                    return None
+                return alt_path
+
+            choice = messagebox.askyesnocancel(
+                "File Moved or Deleted",
+                f"The active file no longer exists at:\n{file_path}\n\n"
+                f"Save it back to this location?\n"
+                f"Choose 'No' to save as a different file.",
+            )
+            if choice is None:
+                self.doc_service.has_unsaved = True
+                self._sync_file_status()
+                return None
+            if not choice:
+                alt_path = self._prompt_save_as()
+                if not alt_path:
+                    self.doc_service.has_unsaved = True
+                    self._sync_file_status()
+                    return None
+                return alt_path
+            return file_path
+
+        if self.doc_service.has_external_modification():
             overwrite = messagebox.askyesno(
                 "File Changed Outside QASnapper",
                 f"The file was modified by another program (for example, Word):\n"
@@ -89,18 +137,22 @@ class QASnapperApp:
                 f"Choose 'No' to keep both by saving as a new file.",
             )
             if not overwrite:
-                alt_path = filedialog.asksaveasfilename(
-                    defaultextension=".docx",
-                    filetypes=DOCX_FILETYPES,
-                    initialfile=DEFAULT_DOC_FILENAME,
-                )
+                alt_path = self._prompt_save_as()
                 if not alt_path:
+                    self.doc_service.has_unsaved = True
                     self._sync_file_status()
-                    return False
-                file_path = alt_path
+                    return None
+                return alt_path
+
+        return file_path
+
+    def _save_to_path(self, file_path: str, show_dialog: bool = True) -> bool:
+        resolved_path = self._resolve_target_path_conflicts(file_path)
+        if not resolved_path:
+            return False
 
         try:
-            saved_path = self.doc_service.save(file_path)
+            saved_path = self.doc_service.save(resolved_path)
         except OSError as exc:
             self._sync_file_status()
             messagebox.showerror(
@@ -379,7 +431,20 @@ class QASnapperApp:
         return False
 
     def _confirm_unsaved_changes(self, action_text: str) -> bool:
-        """Prompt to save unsaved changes; return False if the user cancels."""
+        """Prompt to save unsaved changes or a missing active file before leaving it."""
+        if self.doc_service.is_active_file_missing():
+            choice = messagebox.askyesnocancel(
+                "File Moved or Deleted",
+                f"The active file no longer exists on disk:\n"
+                f"{self.doc_service.current_file}\n\n"
+                f"Save a copy before {action_text}?",
+            )
+            if choice is None:
+                return False
+            if choice and not self.save_doc():
+                return False
+            return True
+
         if not self.doc_service.has_unsaved:
             return True
 

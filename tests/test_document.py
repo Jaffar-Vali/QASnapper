@@ -150,6 +150,11 @@ class DocumentServiceTest(unittest.TestCase):
             external.save(path)
             os.utime(path, ns=(service._last_mtime_ns + 5_000_000_000, service._last_mtime_ns + 5_000_000_000))
             self.assertTrue(service.has_external_modification())
+            self.assertFalse(service.is_active_file_missing())
+
+            os.remove(path)
+            self.assertTrue(service.is_active_file_missing())
+            self.assertFalse(service.has_external_modification())
 
 
 if __name__ == "__main__":

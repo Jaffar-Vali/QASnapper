@@ -44,6 +44,10 @@ class EvidenceDocumentService:
         except OSError:
             return None
 
+    def is_active_file_missing(self) -> bool:
+        """Return True if an active file path was set but no longer exists on disk."""
+        return bool(self.current_file and not os.path.exists(self.current_file))
+
     def has_external_modification(self) -> bool:
         """Return True if the active file on disk changed since we opened/saved it."""
         if not self.current_file or self._last_mtime_ns is None:

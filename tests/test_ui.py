@@ -331,6 +331,58 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
             self.assertEqual(self.app.doc_service.current_file, copy_path)
             self.assertTrue(os.path.exists(copy_path))
 
+    def test_deleted_active_file_warns_on_close_and_supports_save_as(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "deleted_later.docx")
+            copy_path = os.path.join(tmp, "rescued.docx")
+            with patch("qasnapper.ui.app.filedialog.asksaveasfilename", return_value=path), \
+                 patch("qasnapper.ui.app.messagebox.showinfo"):
+                self.app.save_doc()
+
+            self.app._append_capture(Image.new("RGB", (40, 40), "blue"), "Important Step")
+            self.assertFalse(self.app.doc_service.has_unsaved)
+
+            # Delete file externally while QASnapper is open
+            os.remove(path)
+
+            # Closing with Cancel keeps app open
+            with patch("qasnapper.ui.app.messagebox.askyesnocancel", return_value=None), \
+                 patch.object(self.root, "destroy") as mock_destroy:
+                self.app.on_close()
+                mock_destroy.assert_not_called()
+
+            # Closing with Yes -> Save As rescues the document to a new path
+            with patch("qasnapper.ui.app.messagebox.askyesnocancel", side_effect=[True, False]), \
+                 patch("qasnapper.ui.app.filedialog.asksaveasfilename", return_value=copy_path), \
+                 patch("qasnapper.ui.app.messagebox.showinfo"), \
+                 patch.object(self.root, "destroy") as mock_destroy:
+                self.app.on_close()
+                mock_destroy.assert_called_once()
+
+            self.assertTrue(os.path.exists(copy_path))
+            self.assertFalse(os.path.exists(path))
+
+    def test_missing_parent_folder_prompts_save_as_on_save(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sub_dir = os.path.join(tmp, "gone_folder")
+            os.makedirs(sub_dir)
+            path = os.path.join(sub_dir, "report.docx")
+            copy_path = os.path.join(tmp, "safe_report.docx")
+            with patch("qasnapper.ui.app.filedialog.asksaveasfilename", return_value=path), \
+                 patch("qasnapper.ui.app.messagebox.showinfo"):
+                self.app.save_doc()
+
+            os.remove(path)
+            os.rmdir(sub_dir)
+
+            with patch("qasnapper.ui.app.messagebox.askyesno", return_value=True), \
+                 patch("qasnapper.ui.app.filedialog.asksaveasfilename", return_value=copy_path), \
+                 patch("qasnapper.ui.app.messagebox.showinfo"):
+                self.assertTrue(self.app.save_doc())
+
+            self.assertEqual(self.app.doc_service.current_file, copy_path)
+            self.assertTrue(os.path.exists(copy_path))
+
 
 if __name__ == "__main__":
     unittest.main()

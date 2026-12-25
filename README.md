@@ -1,3 +1,5 @@
+Download For Windows: https://github.com/Jaffar-Vali/QASnapper/releases/download/v1.0.0/QASnapper.exe
+
 <img width="740" height="242" alt="image" src="https://github.com/user-attachments/assets/783e930d-f674-45ca-82fe-a1ace264192c" />
 
 

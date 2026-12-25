@@ -2,7 +2,7 @@
 
 import os
 import tkinter as tk
-from tkinter import colorchooser, ttk
+from tkinter import colorchooser, font as tkfont, ttk
 from typing import Callable, Optional
 
 from qasnapper.config import (
@@ -19,17 +19,93 @@ from qasnapper.config import (
 from qasnapper.models import HeadingStyle
 
 
-def format_file_label(file_path: Optional[str], has_unsaved: bool) -> tuple[str, str]:
+def format_file_label(
+    file_path: Optional[str],
+    has_unsaved: bool,
+    max_len: int = MAX_FILENAME_DISPLAY_LEN,
+) -> tuple[str, str]:
     """Return display label text and foreground color for the active file indicator."""
     suffix = " *" if has_unsaved else ""
     if not file_path:
         return f"File: Not saved yet{suffix}", COLORS["text_muted"]
 
     name = os.path.basename(file_path)
-    if len(name) > MAX_FILENAME_DISPLAY_LEN:
-        name = name[: MAX_FILENAME_DISPLAY_LEN - 3] + "..."
+    if len(name) > max_len:
+        stem, ext = os.path.splitext(name)
+        keep = max(4, max_len - len(ext) - 3)
+        name = f"{stem[:keep]}...{ext}"
     color = COLORS["text_unsaved"] if has_unsaved else COLORS["text_saved"]
     return f"File: {name}{suffix}", color
+
+
+def fit_file_label_to_width(
+    file_path: Optional[str],
+    has_unsaved: bool,
+    max_px: int,
+    label_font: tkfont.Font,
+) -> str:
+    """Truncate filename only as much as needed to fill `max_px` cleanly."""
+    suffix = " *" if has_unsaved else ""
+    if not file_path:
+        return f"File: Not saved yet{suffix}"
+
+    name = os.path.basename(file_path)
+    full_text = f"File: {name}{suffix}"
+    if label_font.measure(full_text) <= max_px:
+        return full_text
+
+    stem, ext = os.path.splitext(name)
+    for keep in range(len(stem), 0, -1):
+        candidate = f"File: {stem[:keep]}...{ext}{suffix}"
+        if label_font.measure(candidate) <= max_px:
+            return candidate
+    return f"File: ...{ext}{suffix}"
+
+
+class _HoverTooltip:
+    """Lightweight tooltip showing the full file path on label hover."""
+
+    def __init__(self, widget: tk.Widget) -> None:
+        self.widget = widget
+        self.text = ""
+        self._tip: Optional[tk.Toplevel] = None
+        widget.bind("<Enter>", self._show, add="+")
+        widget.bind("<Leave>", self._hide, add="+")
+
+    def set_text(self, text: str) -> None:
+        self.text = text
+        if not text:
+            self._hide()
+
+    def _show(self, _event: Optional[tk.Event] = None) -> None:
+        if not self.text or self._tip is not None:
+            return
+        x = self.widget.winfo_rootx() + 8
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+        tip = tk.Toplevel(self.widget)
+        tip.wm_overrideredirect(True)
+        tip.attributes("-topmost", True)
+        tip.wm_geometry(f"+{x}+{y}")
+        tk.Label(
+            tip,
+            text=self.text,
+            bg="#FFFDE7",
+            fg="#263238",
+            relief=tk.SOLID,
+            borderwidth=1,
+            padx=6,
+            pady=3,
+            font=("Segoe UI", 8),
+        ).pack()
+        self._tip = tip
+
+    def _hide(self, _event: Optional[tk.Event] = None) -> None:
+        if self._tip is not None:
+            try:
+                self._tip.destroy()
+            except tk.TclError:
+                pass
+            self._tip = None
 
 
 class SnapperToolbar(tk.Frame):
@@ -39,6 +115,7 @@ class SnapperToolbar(tk.Frame):
         self,
         parent: tk.Misc,
         *,
+        on_new: Optional[Callable[[], None]] = None,
         on_open: Callable[[], None],
         on_help: Optional[Callable[[], None]] = None,
         on_toggle_preview: Callable[[], None],
@@ -54,8 +131,11 @@ class SnapperToolbar(tk.Frame):
         self.font_color = DEFAULT_FONT_COLOR
         self.clear_heading_var = tk.BooleanVar(value=True)
         self.file_label_var = tk.StringVar(value="File: Not saved yet")
+        self._current_file_path: Optional[str] = None
+        self._current_has_unsaved = False
 
         self._build_file_row(
+            on_new=on_new or (lambda: None),
             on_open=on_open,
             on_help=on_help or (lambda: None),
             on_toggle_preview=on_toggle_preview,
@@ -71,6 +151,7 @@ class SnapperToolbar(tk.Frame):
     def _build_file_row(
         self,
         *,
+        on_new: Callable[[], None],
         on_open: Callable[[], None],
         on_help: Callable[[], None],
         on_toggle_preview: Callable[[], None],
@@ -78,34 +159,7 @@ class SnapperToolbar(tk.Frame):
         file_frame = tk.Frame(self)
         file_frame.pack(fill=tk.X, pady=(0, 6))
 
-        self.file_label = tk.Label(
-            file_frame,
-            textvariable=self.file_label_var,
-            anchor="w",
-            fg=COLORS["text_muted"],
-        )
-        self.file_label.pack(side=tk.LEFT)
-
-        self.open_btn = tk.Button(
-            file_frame,
-            text="Open",
-            command=on_open,
-            bg=COLORS["btn_open"],
-            fg="white",
-        )
-        self.open_btn.pack(side=tk.LEFT, padx=(8, 0))
-
-        self.help_btn = tk.Button(
-            file_frame,
-            text="?",
-            width=3,
-            command=on_help,
-            bg=COLORS["btn_help"],
-            fg="white",
-            cursor="hand2",
-        )
-        self.help_btn.pack(side=tk.LEFT, padx=(4, 0))
-
+        # Pack right-side controls first so they stay fixed regardless of filename length
         self.preview_btn = tk.Button(
             file_frame,
             text="Quick Look",
@@ -121,6 +175,46 @@ class SnapperToolbar(tk.Frame):
             variable=self.clear_heading_var,
         )
         self.clear_heading_check.pack(side=tk.RIGHT, padx=(8, 8))
+
+        self.help_btn = tk.Button(
+            file_frame,
+            text="?",
+            width=3,
+            command=on_help,
+            bg=COLORS["btn_help"],
+            fg="white",
+            cursor="hand2",
+        )
+        self.help_btn.pack(side=tk.RIGHT, padx=(4, 0))
+
+        self.open_btn = tk.Button(
+            file_frame,
+            text="Open",
+            command=on_open,
+            bg=COLORS["btn_open"],
+            fg="white",
+        )
+        self.open_btn.pack(side=tk.RIGHT)
+
+        self.new_btn = tk.Button(
+            file_frame,
+            text="New",
+            command=on_new,
+            bg=COLORS["btn_new"],
+            fg="white",
+        )
+        self.new_btn.pack(side=tk.RIGHT, padx=(0, 4))
+
+        self.file_label = tk.Label(
+            file_frame,
+            textvariable=self.file_label_var,
+            anchor="w",
+            width=1,
+            fg=COLORS["text_muted"],
+        )
+        self.file_label.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
+        self._file_tooltip = _HoverTooltip(self.file_label)
+        self.file_label.bind("<Configure>", self._refresh_file_label_fit)
 
     def _build_action_row(
         self,
@@ -276,11 +370,31 @@ class SnapperToolbar(tk.Frame):
         if hex_color:
             self.set_font_color(hex_color)
 
+    def _refresh_file_label_fit(self, _event: Optional[tk.Event] = None) -> None:
+        avail_px = self.file_label.winfo_width()
+        if avail_px > 20 and self._current_file_path:
+            label_font = tkfont.nametofont(self.file_label.cget("font"))
+            text = fit_file_label_to_width(
+                self._current_file_path,
+                self._current_has_unsaved,
+                avail_px - 4,
+                label_font,
+            )
+            self.file_label_var.set(text)
+
     def update_file_status(self, file_path: Optional[str], has_unsaved: bool) -> None:
-        """Refresh the active file label text and status color."""
+        """Refresh the active file label text, status color, and hover tooltip."""
+        self._current_file_path = file_path
+        self._current_has_unsaved = has_unsaved
         text, color = format_file_label(file_path, has_unsaved)
-        self.file_label_var.set(text)
         self.file_label.config(fg=color)
+        self._file_tooltip.set_text(file_path or "")
+
+        avail_px = self.file_label.winfo_width()
+        if avail_px > 20 and file_path:
+            label_font = tkfont.nametofont(self.file_label.cget("font"))
+            text = fit_file_label_to_width(file_path, has_unsaved, avail_px - 4, label_font)
+        self.file_label_var.set(text)
 
     def set_preview_active(self, is_open: bool) -> None:
         """Sync the Quick Look toggle button label and visual state."""

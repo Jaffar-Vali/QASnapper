@@ -50,6 +50,12 @@ class EvidenceDocumentService:
         self.has_unsaved = False
         return target
 
+    def new_document(self) -> None:
+        """Start a fresh blank document without modifying any file on disk."""
+        self.doc = Document()
+        self.current_file = None
+        self.has_unsaved = False
+
     def open(self, file_path: str) -> None:
         """Load an existing `.docx` file and make it the active target document."""
         loaded_doc = Document(file_path)

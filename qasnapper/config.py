@@ -39,7 +39,7 @@ PRESET_COLORS = (
 )
 
 # File label display
-MAX_FILENAME_DISPLAY_LEN = 45
+MAX_FILENAME_DISPLAY_LEN = 58
 
 # Quick Look preview sizing
 PREVIEW_DEFAULT_MIN_WIDTH = 460
@@ -54,6 +54,7 @@ PREVIEW_SCROLL_UNITS = 3
 
 # Theme colors
 COLORS = {
+    "btn_new": "#5C6BC0",
     "btn_open": "#607D8B",
     "btn_help": "#455A64",
     "btn_preview": "#00897B",

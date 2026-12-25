@@ -25,7 +25,7 @@ class ToolbarHelpersTest(unittest.TestCase):
 
         long_name = "a" * 60 + ".docx"
         text, _ = format_file_label(os.path.join("C:\\tmp", long_name), True)
-        self.assertTrue(text.endswith("... *"))
+        self.assertTrue(text.endswith("....docx *"))
 
 
 class QASnapperAppIntegrationTest(unittest.TestCase):
@@ -141,6 +141,7 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
         mock_warn.assert_called_once()
 
     def test_guided_tour_walks_all_steps_and_restores_styles(self):
+        orig_new_bg = self.app.toolbar.new_btn.cget("bg")
         orig_open_bg = self.app.toolbar.open_btn.cget("bg")
         orig_entry_bg = self.app.toolbar.heading_entry.cget("bg")
         orig_check_bg = self.app.toolbar.clear_heading_check.cget("bg")
@@ -149,27 +150,28 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
         tour = self.app._active_tour
         self.assertIsNotNone(tour)
         self.assertTrue(tour.is_open)
-        self.assertEqual(tour.title_var.get(), "Open")
-        self.assertEqual(tour.step_var.get(), "Step 1 of 9")
-        self.assertEqual(self.app.toolbar.open_btn.cget("bg"), "#FFD54F")
+        self.assertEqual(tour.title_var.get(), "New")
+        self.assertEqual(tour.step_var.get(), "Step 1 of 10")
+        self.assertEqual(self.app.toolbar.new_btn.cget("bg"), "#FFD54F")
 
         # Calling start_tour again reuses the open tour instead of duplicating it
         self.app.start_tour()
         self.assertIs(self.app._active_tour, tour)
 
-        # Next moves to Clear heading and restores Open button color
+        # Next moves to Open and restores New button color
         tour.next_step()
-        self.assertEqual(tour.title_var.get(), "Clear heading")
-        self.assertEqual(self.app.toolbar.open_btn.cget("bg"), orig_open_bg)
-        self.assertEqual(self.app.toolbar.clear_heading_check.cget("bg"), "#FFF9C4")
-
-        # Back returns to Open and restores Clear heading background
-        tour.prev_step()
         self.assertEqual(tour.title_var.get(), "Open")
-        self.assertEqual(self.app.toolbar.clear_heading_check.cget("bg"), orig_check_bg)
+        self.assertEqual(self.app.toolbar.new_btn.cget("bg"), orig_new_bg)
+        self.assertEqual(self.app.toolbar.open_btn.cget("bg"), "#FFD54F")
+
+        # Back returns to New and restores Open button color
+        tour.prev_step()
+        self.assertEqual(tour.title_var.get(), "New")
+        self.assertEqual(self.app.toolbar.open_btn.cget("bg"), orig_open_bg)
 
         # Step through all controls in reading order (left-to-right, top-to-bottom)
         expected_titles = [
+            "New",
             "Open",
             "Clear heading",
             "Quick Look",
@@ -191,6 +193,7 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
 
         self.assertEqual(seen, expected_titles)
         self.assertIsNone(self.app._active_tour)
+        self.assertEqual(self.app.toolbar.new_btn.cget("bg"), orig_new_bg)
         self.assertEqual(self.app.toolbar.open_btn.cget("bg"), orig_open_bg)
         self.assertEqual(self.app.toolbar.heading_entry.cget("bg"), orig_entry_bg)
         self.assertEqual(self.app.toolbar.clear_heading_check.cget("bg"), orig_check_bg)
@@ -221,6 +224,38 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
         self.app.toolbar.clear_heading_var.set(True)
         self.app._append_capture(img, self.app.toolbar.get_heading_text())
         self.assertEqual(self.app.toolbar.heading_entry.get(), "")
+
+    def test_new_doc_resets_state_and_respects_unsaved_prompt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "existing.docx")
+            with patch("qasnapper.ui.app.filedialog.asksaveasfilename", return_value=path), \
+                 patch("qasnapper.ui.app.messagebox.showinfo"):
+                self.app.save_doc()
+
+            self.app.toggle_preview()
+            self.app._append_capture(Image.new("RGB", (80, 60), "red"), "Old Step")
+            self.assertEqual(self.app.quick_look.info_var.get(), "Quick Look (1 image)")
+            self.assertFalse(self.app.doc_service.has_unsaved)
+
+            # Saved file -> New resets immediately without prompting and keeps file on disk
+            self.app.new_doc()
+            self.assertIsNone(self.app.doc_service.current_file)
+            self.assertFalse(self.app.doc_service.has_unsaved)
+            self.assertEqual(self.app.toolbar.file_label_var.get(), "File: Not saved yet")
+            self.assertEqual(self.app.quick_look.info_var.get(), "Quick Look (empty)")
+            self.assertTrue(os.path.exists(path))
+
+            # Unsaved capture + Cancel -> keeps current document
+            self.app._append_capture(Image.new("RGB", (80, 60), "green"), "Unsaved")
+            with patch("qasnapper.ui.app.messagebox.askyesnocancel", return_value=None):
+                self.app.new_doc()
+            self.assertTrue(self.app.doc_service.has_images())
+
+            # Unsaved capture + Discard (No) -> resets cleanly
+            with patch("qasnapper.ui.app.messagebox.askyesnocancel", return_value=False):
+                self.app.new_doc()
+            self.assertFalse(self.app.doc_service.has_images())
+            self.assertFalse(self.app.doc_service.has_unsaved)
 
 
 if __name__ == "__main__":

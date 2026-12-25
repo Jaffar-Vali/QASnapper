@@ -44,6 +44,7 @@ class QASnapperApp:
 
         self.toolbar = SnapperToolbar(
             root,
+            on_new=self.new_doc,
             on_open=self.open_doc,
             on_help=self.start_tour,
             on_toggle_preview=self.toggle_preview,
@@ -94,6 +95,15 @@ class QASnapperApp:
         """Return tour steps in visual reading order (left-to-right, top-to-bottom)."""
         return [
             # Row 1: file bar
+            TourStep(
+                title="New",
+                description=(
+                    "Start a fresh blank .docx document without closing the app "
+                    "or deleting the previous file. If you have unsaved snaps, "
+                    "it asks before discarding them."
+                ),
+                widget=self.toolbar.new_btn,
+            ),
             TourStep(
                 title="Open",
                 description=(
@@ -321,18 +331,35 @@ class QASnapperApp:
             return self._save_to_path(file_path, show_dialog=True)
         return False
 
+    def _confirm_unsaved_changes(self, action_text: str) -> bool:
+        """Prompt to save unsaved captures; return False if the user cancels."""
+        if not self.doc_service.has_unsaved:
+            return True
+
+        choice = messagebox.askyesnocancel(
+            "Unsaved Changes",
+            f"You have unsaved screenshots.\n\n"
+            f"Save the current document before {action_text}?",
+        )
+        if choice is None:
+            return False
+        if choice and not self.save_doc():
+            return False
+        return True
+
+    def new_doc(self) -> None:
+        """Start a fresh blank document (prompting if unsaved changes exist)."""
+        if not self._confirm_unsaved_changes("starting a new document"):
+            return
+
+        self.doc_service.new_document()
+        self._sync_file_status()
+        self.quick_look.refresh(scroll_to_bottom=False)
+
     def open_doc(self) -> None:
         """Prompt to save unsaved changes, then open a different `.docx` file."""
-        if self.doc_service.has_unsaved:
-            choice = messagebox.askyesnocancel(
-                "Unsaved Changes",
-                "You have unsaved screenshots.\n\n"
-                "Save the current document before opening another file?",
-            )
-            if choice is None:
-                return
-            if choice and not self.save_doc():
-                return
+        if not self._confirm_unsaved_changes("opening another file"):
+            return
 
         file_path = filedialog.askopenfilename(
             title="Open .docx File",

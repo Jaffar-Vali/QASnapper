@@ -15,6 +15,8 @@ A lightweight, always-on-top desktop tool for capturing QA test evidence directl
 - **Replace Last:** Re-crop a region (or the full screen) to replace only the last image in place—preserving headings, surrounding text, and aspect ratio.
 - **Heading Font, Size & Color:** Pick font family, size (`8–72 pt`), quick color presets, or any custom color from the native color picker. Styles apply cleanly to each snap without auto-numbering.
 - **Quick Look Preview:** Toggle a scrollable mini preview panel docked right beneath the toolbar, with `−` / `+` resize controls and live updates after each capture or replacement.
+- **Clear Heading Toggle:** Checkbox beside **Quick Look** (checked by default) to automatically clear the heading after each snap, or uncheck it to reuse and edit part of the same heading.
+- **Built-in Guided Tour (`?`):** Click the **`?`** button beside **Open** for an interactive step-by-step spotlight walkthrough of every control.
 - **Cross-Platform Handling:** Windows DPI awareness, macOS Screen Recording permission check/prompt on launch, and automatic Linux CLI fallbacks (`gnome-screenshot`, `spectacle`, `grim`, `scrot`) when `ImageGrab` is unavailable.
 
 ## Installation
@@ -71,6 +73,7 @@ QASnapper/
 │   └── ui/
 │       ├── toolbar.py          # File bar, actions, and font styling controls
 │       ├── quick_look.py       # Attached scrollable preview & resize controls
+│       ├── tour.py             # Interactive step-by-step guided tour popup
 │       └── app.py              # Main application coordinator
 ├── tests/                      # Built-in unittest suite
 ├── qa_snapper_crop.py          # Backwards-compatible launcher script
@@ -83,6 +86,17 @@ QASnapper/
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+## Building a Standalone Executable
+
+Developers can bundle QASnapper into a standalone app using [PyInstaller](https://pyinstaller.org/):
+
+```bash
+pip install pyinstaller
+python -m PyInstaller --onefile --windowed --name QASnapper --collect-data docx qa_snapper_crop.py
+```
+
+The built binary is written to `dist/QASnapper.exe` on Windows (or `dist/QASnapper` on macOS/Linux). Note that `--collect-data docx` is required so `python-docx` template files are bundled.
 
 ## Contributing
 

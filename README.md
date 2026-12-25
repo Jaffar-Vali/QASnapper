@@ -1,3 +1,6 @@
+<img width="740" height="242" alt="image" src="https://github.com/user-attachments/assets/783e930d-f674-45ca-82fe-a1ace264192c" />
+
+
 # QASnapper
 
 A lightweight, always-on-top desktop tool for capturing QA test evidence directly into Word (`.docx`) documents—complete with DPI-aware region cropping, custom heading styling, image replacement, and an attached scrollable **Quick Look** preview panel.

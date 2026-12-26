@@ -461,18 +461,19 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
         t = self.app.toolbar
         self.assertEqual(t.opacity_value_var.get(), "100%")
 
-        t.set_opacity_percent(55)
-        self.assertEqual(t.opacity_value_var.get(), "55%")
-        self.assertAlmostEqual(float(self.root.attributes("-alpha")), 0.55, places=2)
+        with patch.object(self.root, "attributes", wraps=self.root.attributes) as mock_attrs:
+            t.set_opacity_percent(55)
+            self.assertEqual(t.opacity_value_var.get(), "55%")
+            mock_attrs.assert_any_call("-alpha", 0.55)
 
-        # Clamps below minimum (35%) and above maximum (100%)
-        t.set_opacity_percent(10)
-        self.assertEqual(t.opacity_value_var.get(), "35%")
-        self.assertAlmostEqual(float(self.root.attributes("-alpha")), 0.35, places=2)
+            # Clamps below minimum (35%) and above maximum (100%)
+            t.set_opacity_percent(10)
+            self.assertEqual(t.opacity_value_var.get(), "35%")
+            mock_attrs.assert_any_call("-alpha", 0.35)
 
-        t.set_opacity_percent(150)
-        self.assertEqual(t.opacity_value_var.get(), "100%")
-        self.assertAlmostEqual(float(self.root.attributes("-alpha")), 1.0, places=2)
+            t.set_opacity_percent(150)
+            self.assertEqual(t.opacity_value_var.get(), "100%")
+            mock_attrs.assert_any_call("-alpha", 1.0)
 
     def test_entering_compact_mode_auto_hides_quick_look(self):
         self.app.toggle_preview()
@@ -663,18 +664,19 @@ class QASnapperAppIntegrationTest(unittest.TestCase):
         t = self.app.toolbar
         self.assertEqual(t.opacity_value_var.get(), "100%")
 
-        t.set_opacity_percent(55)
-        self.assertEqual(t.opacity_value_var.get(), "55%")
-        self.assertAlmostEqual(float(self.root.attributes("-alpha")), 0.55, places=2)
+        with patch.object(self.root, "attributes", wraps=self.root.attributes) as mock_attrs:
+            t.set_opacity_percent(55)
+            self.assertEqual(t.opacity_value_var.get(), "55%")
+            mock_attrs.assert_any_call("-alpha", 0.55)
 
-        # Clamps below minimum (35%) and above maximum (100%)
-        t.set_opacity_percent(10)
-        self.assertEqual(t.opacity_value_var.get(), "35%")
-        self.assertAlmostEqual(float(self.root.attributes("-alpha")), 0.35, places=2)
+            # Clamps below minimum (35%) and above maximum (100%)
+            t.set_opacity_percent(10)
+            self.assertEqual(t.opacity_value_var.get(), "35%")
+            mock_attrs.assert_any_call("-alpha", 0.35)
 
-        t.set_opacity_percent(150)
-        self.assertEqual(t.opacity_value_var.get(), "100%")
-        self.assertAlmostEqual(float(self.root.attributes("-alpha")), 1.0, places=2)
+            t.set_opacity_percent(150)
+            self.assertEqual(t.opacity_value_var.get(), "100%")
+            mock_attrs.assert_any_call("-alpha", 1.0)
 
     def test_entering_compact_mode_auto_hides_quick_look(self):
         self.app.toggle_preview()
